@@ -84,6 +84,7 @@ async function main(): Promise<void> {
     }
 
     const dryRun = !options.apply || restored.length > 0;
+    // Rollouts are kept: conversations stay available for audit and analysis after their files are gone.
     const codexArtifacts = await findCodexThreadArtifacts(appConfig.codex.sessionHomeRoot, new Set(plan.codexThreadIds));
     const uploadTempDirs = threadIds.map((id) =>
       path.join(appConfig.uploadTempRoot, id.replace(/[^a-zA-Z0-9_-]/g, "_").trim() || "thread")

@@ -5,9 +5,9 @@ import { sanitizePathSegment } from "./runtime-scope-resolver.js";
 
 // Removes the disk data of portal tasks that have sat in the trash (status archived) longer than
 // ARCHIVED_THREAD_RETENTION_DAYS: the thread workspace (or the thread's upload folder when the
-// workspace is shared), the upload temp dir, and the thread's Codex rollouts, generated images and
-// shell snapshots. Thread rows and messages are kept; archived_data_purged_at hides the task from
-// the trash. Tasks inside a trashed workspace folder follow the folder's own 30-day purge.
+// workspace is shared), the upload temp dir, and the thread's Codex generated images and shell
+// snapshots. Thread rows, messages and Codex rollouts (the step-by-step execution record) are kept
+// for audit and analysis; archived_data_purged_at hides the task from the trash. Tasks inside a trashed workspace folder follow the folder's own 30-day purge.
 
 export type PurgeThreadRow = {
   id: string;
@@ -158,9 +158,13 @@ export async function removePaths(paths: string[], dryRun: boolean): Promise<Rem
 const CODEX_HOME_SKIPPED_DIRS = new Set(["plugins", "cache", "skills", "memories", ".tmp", "tmp", "node_modules", ".agent-studio"]);
 const ROLLOUT_PATTERN = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl/;
 
-// Finds rollouts, generated images and shell snapshots of the given Codex threads in every
-// Codex home below root.
-export async function findCodexThreadArtifacts(root: string, codexThreadIds: Set<string>): Promise<string[]> {
+// Finds generated images and shell snapshots (and, with includeRollouts, rollouts) of the given
+// Codex threads in every Codex home below root.
+export async function findCodexThreadArtifacts(
+  root: string,
+  codexThreadIds: Set<string>,
+  options: { includeRollouts?: boolean } = {}
+): Promise<string[]> {
   const found: string[] = [];
   const walk = async (directory: string, inSessions: boolean): Promise<void> => {
     const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);
@@ -176,7 +180,7 @@ export async function findCodexThreadArtifacts(root: string, codexThreadIds: Set
       }
       if (!entry.isDirectory()) continue;
       if (entry.name === "sessions" || entry.name === "archived_sessions") {
-        await walk(absolute, true);
+        if (options.includeRollouts) await walk(absolute, true);
       } else if (entry.name === "generated_images") {
         for (const child of await fs.readdir(absolute).catch(() => [] as string[])) {
           if (codexThreadIds.has(child)) found.push(path.join(absolute, child));

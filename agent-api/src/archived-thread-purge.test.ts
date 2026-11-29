@@ -102,7 +102,7 @@ describe("codex artifacts", () => {
     await fs.rm(base, { recursive: true, force: true });
   });
 
-  it("finds rollouts, images and shell snapshots of the given Codex threads only", async () => {
+  it("finds images and shell snapshots of the given Codex threads only, rollouts on request", async () => {
     const gone = "019a0000-0000-7000-8000-000000000001";
     const kept = "019a0000-0000-7000-8000-000000000002";
     const home = path.join(base, "org", "user", "agent-x");
@@ -119,7 +119,11 @@ describe("codex artifacts", () => {
       await fs.mkdir(path.dirname(path.join(home, file)), { recursive: true });
       await fs.writeFile(path.join(home, file), "x");
     }
-    const found = await findCodexThreadArtifacts(base, new Set([gone]));
+    expect((await findCodexThreadArtifacts(base, new Set([gone]))).map((item) => path.relative(home, item))).toEqual([
+      `generated_images/${gone}`,
+      `shell_snapshots/${gone}.123.sh`
+    ]);
+    const found = await findCodexThreadArtifacts(base, new Set([gone]), { includeRollouts: true });
     expect(found.map((item) => path.relative(home, item))).toEqual([
       `archived_sessions/rollout-2026-09-01T00-00-00-${gone}.jsonl`,
       `generated_images/${gone}`,
