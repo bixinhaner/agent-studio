@@ -1475,8 +1475,13 @@ export class PortalWorkspaceService {
       const removedBytes = versions.reduce((sum, version) => sum + version.sizeBytes, BigInt(0));
       await this.db.$transaction(async (tx) => {
         if (threadIds.length > 0) {
-          await tx.runtimeSession.deleteMany({ where: { threadId: { in: threadIds } } });
-          await tx.thread.deleteMany({ where: { id: { in: threadIds } } });
+          // Conversations keep their rows and messages for audit and analysis; only their disk data
+          // is removed below. Archived + purged hides them from the portal, and the trash batch id
+          // keeps them out of folder listings once the folder nodes are gone.
+          await tx.thread.updateMany({
+            where: { id: { in: threadIds } },
+            data: { status: "archived", archivedDataPurgedAt: now }
+          });
         }
         await tx.workspaceNode.deleteMany({
           where: { workspaceId: root.workspaceId, trashBatchId: batchId }

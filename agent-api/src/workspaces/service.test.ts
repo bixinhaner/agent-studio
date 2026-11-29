@@ -246,6 +246,56 @@ describe("PortalWorkspaceService trash retention", () => {
     vi.useRealTimers();
   });
 
+  it("purges an expired folder's files but keeps its conversations and messages", async () => {
+    const now = new Date("2026-09-08T00:00:00.000Z");
+    const tx = {
+      thread: { updateMany: vi.fn(), deleteMany: vi.fn() },
+      runtimeSession: { deleteMany: vi.fn() },
+      workspaceNode: { deleteMany: vi.fn() },
+      userWorkspace: {
+        findUnique: vi.fn().mockResolvedValue({ usedBytes: BigInt(100) }),
+        update: vi.fn()
+      }
+    };
+    const db = {
+      workspaceNode: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: "folder-root", trashRootId: "folder-root", trashBatchId: "batch-1", workspaceId: "workspace-1" }
+        ]),
+        count: vi.fn().mockResolvedValue(3)
+      },
+      workspaceFileVersion: {
+        findMany: vi.fn().mockResolvedValue([{ storageKey: "user-workspaces/w/files/f/v1", sizeBytes: BigInt(40) }])
+      },
+      thread: {
+        findMany: vi.fn().mockResolvedValue([{ id: "thread-1", workspace: "/data/thread-1" }])
+      },
+      $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<void>) => callback(tx))
+    };
+    const storage = { remove: vi.fn().mockResolvedValue(undefined) };
+    const cleanupThreadData = vi.fn().mockResolvedValue(undefined);
+    const service = new PortalWorkspaceService(db as never, storage as never, cleanupThreadData);
+
+    await expect(service.purgeExpiredTrash({ now })).resolves.toEqual({
+      batches: 1,
+      nodes: 3,
+      threads: 1,
+      storageObjects: 1
+    });
+    expect(tx.thread.deleteMany).not.toHaveBeenCalled();
+    expect(tx.runtimeSession.deleteMany).not.toHaveBeenCalled();
+    expect(tx.thread.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ["thread-1"] } },
+      data: { status: "archived", archivedDataPurgedAt: now }
+    });
+    expect(tx.userWorkspace.update).toHaveBeenCalledWith({
+      where: { id: "workspace-1" },
+      data: { usedBytes: BigInt(60) }
+    });
+    expect(storage.remove).toHaveBeenCalledWith("user-workspaces/w/files/f/v1");
+    expect(cleanupThreadData).toHaveBeenCalledWith({ id: "thread-1", workspace: "/data/thread-1" });
+  });
+
   it("moves a complete folder tree and every contained conversation into one batch", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-08-09T00:00:00.000Z"));
