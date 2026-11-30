@@ -7,6 +7,7 @@ import fnmatch
 import hashlib
 import html
 import json
+import os
 import posixpath
 import re
 import shutil
@@ -65,24 +66,32 @@ DEFAULT_INCLUDE_GLOBS = [f"**/*{suffix}" for suffix in SUPPORTED_SOURCE_EXTENSIO
 DEFAULT_EXCLUDE_GLOBS = ["**/~$*", "~$*", "**/.~*", ".~*", "**/.DS_Store", ".DS_Store"]
 DEFAULT_UNSUPPORTED_ANNOTATION_IMAGE_SUFFIXES = {".emf", ".wmf"}
 DEFAULT_CONVERT_TO_PNG_ANNOTATION_IMAGE_SUFFIXES = {".bmp"}
-IMAGE_ANNOTATION_SUPPORTED_SOURCE_EXTENSIONS = {".docx", ".pdf"}
+IMAGE_ANNOTATION_SUPPORTED_SOURCE_EXTENSIONS = {".docx", ".pdf", ".pptx"}
 XLSX_ROWS_PER_TABLE_BLOCK = 200
-IMAGE_ANNOTATION_PROMPT_VERSION = "visual-v2"
-IMAGE_ANNOTATION_SCHEMA_VERSION = 1
+IMAGE_ANNOTATION_PROMPT_VERSION = "visual-v3"
+IMAGE_ANNOTATION_SCHEMA_VERSION = 2
+IMAGE_ANNOTATION_MAX_KEY_TEXT = 15
+IMAGE_ANNOTATION_MAX_CALLOUTS = 6
 TABLE_IMAGE_ANNOTATION_PLACEHOLDER_PATTERN = re.compile(r"<!-- image-annotation:(\d+) -->")
 IMAGE_ANNOTATION_SCHEMA = {
     "type": "object",
     "properties": {
         "image_type": {"type": "string"},
         "summary": {"type": "string"},
+        "ui_path": {"type": "string"},
         "key_text": {
             "type": "array",
             "items": {"type": "string"},
-            "maxItems": 4,
+            "maxItems": IMAGE_ANNOTATION_MAX_KEY_TEXT,
+        },
+        "callouts": {
+            "type": "array",
+            "items": {"type": "string"},
+            "maxItems": IMAGE_ANNOTATION_MAX_CALLOUTS,
         },
         "is_decorative": {"type": "boolean"},
     },
-    "required": ["image_type", "summary", "key_text", "is_decorative"],
+    "required": ["image_type", "summary", "ui_path", "key_text", "callouts", "is_decorative"],
     "additionalProperties": False,
 }
 
@@ -582,7 +591,9 @@ def extract_json_object(text: str) -> dict[str, object]:
 
 # Must be a model the Codex ChatGPT login accepts with image input. gpt-5.4-mini was retired for
 # ChatGPT accounts in 2026 (400 model_not_found), which silently skipped every annotation.
-DEFAULT_IMAGE_ANNOTATION_MODEL = "gpt-6-luna"
+# 2026-11 A/B on 20 real doc images (visual-v3): gpt-6-luna misread small screenshot text and
+# invented log fields; gpt-6.1-sol at low effort had no factual errors at similar token cost.
+DEFAULT_IMAGE_ANNOTATION_MODEL = "gpt-6.1-sol"
 DEFAULT_IMAGE_ANNOTATION_REASONING_EFFORT = "low"
 
 
@@ -764,6 +775,10 @@ class ImageAnnotationConfig:
     command: str = "codex"
     timeout_seconds: int = 180
     limit_per_doc: int | None = None
+    # Concurrent Codex calls per document; long manuals otherwise annotate one image at a time.
+    parallel: int = 1
+    # Skip Codex startup network work (model list refresh, plugins, MCP servers, analytics).
+    lean: bool = True
     fail_on_error: bool = False
     unsupported_suffixes: frozenset[str] = frozenset(DEFAULT_UNSUPPORTED_ANNOTATION_IMAGE_SUFFIXES)
 
@@ -778,11 +793,73 @@ class DocumentTask:
     image_annotation_cache: ImageAnnotationCache | None = None
 
 
+IMAGE_ANNOTATION_DOMAIN_CONTEXT = "\n".join(
+    [
+        "背景：这些图片来自 Baicells（佰才邦）的产品文档，面向技术支持工程师检索。",
+        "- 产品线：4G eNB（Nova/Neutrino 系列，软件 BaiBLQ/BaiBLN/BaiBX/BaiBS_QAFA 等）、5G gNB（Aurora/Stellar 一体化、Pulsar BBU + Gamma RRU 分布式，软件 BaiBNQ/BaiBNN）、核心网 BaiCore/HaloB、融合网关 BaiWCG、网管 BaiOMC、计费 BaiBOSS、CPE（Atom/Photon，软件 BaiCE_*）、2G GSM（Nebula、BSC）。",
+        "- 常见对象：Web 网管页面、OMC 页面、Linux 终端/日志、参数表、告警列表、组网拓扑、信令流程、安装示意图、设备面板/接口。",
+        "- 常见术语：EARFCN/ARFCN、PCI、TAC、PLMN、Band/n48/n78、SAS/CBRS、S1/NG/X2/Xn、SCTP、GTP-U、IPsec、TR-069、SNMP、KPI、MML。",
+    ]
+)
+IMAGE_ANNOTATION_TYPE_HINTS = "\n".join(
+    [
+        "按图片类型提取 key_text（逐字照抄图中可见文字，不翻译、不改写；看不清的字不要猜）：",
+        "- 页面截图：菜单/页签名、字段名=取值（尤其被选中、被修改或被框出的项）、按钮名。",
+        "- 终端/日志：命令本身、关键输出字段与取值、告警 ID 与名称、错误信息。",
+        "- 表格截图：表头与关键行（参数名=取值）。",
+        "- 拓扑/流程/信令图：网元或节点名、接口名、关键消息或步骤名、分支条件。",
+        "- 型号/规格清单：列出所有型号及其规格，不要只挑几个。",
+        "- 安装/设备图：部件名、接口/端口标签、步骤编号含义、尺寸与扭矩等数值。",
+    ]
+)
+
+
+_LEAN_ARGS_LOCK = threading.Lock()
+_LEAN_ARGS_CACHE: dict[str, list[str]] = {}
+
+
+def codex_lean_exec_args(model: str) -> list[str]:
+    """Per-call `-c` overrides that keep `codex exec` from doing startup network work.
+
+    Measured 2026-11 (Codex CLI 0.165): each exec otherwise refreshes the online model list (~657 KB),
+    syncs the remote plugin catalog, starts every MCP server in ~/.codex/config.toml and posts analytics —
+    about 2.6 MB downloaded per image. With these overrides a call downloads ~20 KB.
+    The user's Codex home and login stay untouched; only this process's config is overridden.
+    """
+    with _LEAN_ARGS_LOCK:
+        if model in _LEAN_ARGS_CACHE:
+            return _LEAN_ARGS_CACHE[model]
+        args = ["-c", "features.plugins=false", "-c", "features.apps=false", "-c", "analytics.enabled=false"]
+        codex_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+        try:
+            import tomllib
+
+            config = tomllib.loads((codex_home / "config.toml").read_text(encoding="utf-8"))
+            for name in (config.get("mcp_servers") or {}):
+                if re.fullmatch(r"[A-Za-z0-9_-]+", name):
+                    args += ["-c", f"mcp_servers.{name}.enabled=false"]
+        except (OSError, ValueError):
+            pass
+        try:
+            cache = json.loads((codex_home / "models_cache.json").read_text(encoding="utf-8"))
+            models = [m for m in cache.get("models") or [] if isinstance(m, dict) and m.get("slug") == model]
+            if models:
+                catalog_dir = Path(tempfile.mkdtemp(prefix="docx-image-annotation-catalog-"))
+                catalog_path = catalog_dir / "models.json"
+                catalog_path.write_text(json.dumps({"models": models}, ensure_ascii=False), encoding="utf-8")
+                args += ["-c", f"model_catalog_json={catalog_path}"]
+        except (OSError, ValueError):
+            pass
+        _LEAN_ARGS_CACHE[model] = args
+        return args
+
+
 class CodexImageAnnotator:
     def __init__(self, config: ImageAnnotationConfig, workspace_root: Path) -> None:
         self.config = config
         self.workspace_root = workspace_root
         self.schema_path = self._write_schema()
+        self.lean_args = codex_lean_exec_args(config.model) if config.lean else []
 
     def _write_schema(self) -> Path:
         temp_dir = Path(tempfile.mkdtemp(prefix="docx-image-annotation-schema-"))
@@ -830,6 +907,7 @@ class CodexImageAnnotator:
             "--ephemeral",
             # The workspace is a temp/output folder, not a git repo; without this Codex refuses to run.
             "--skip-git-repo-check",
+            *self.lean_args,
             "-m",
             self.config.model,
             "-c",
@@ -865,13 +943,21 @@ class CodexImageAnnotator:
             for item in parsed.get("key_text") or []
             if clean_text(str(item))
         ]
-        key_text = key_text[:4]
+        key_text = key_text[:IMAGE_ANNOTATION_MAX_KEY_TEXT]
+        callouts = [
+            clean_text(str(item))
+            for item in parsed.get("callouts") or []
+            if clean_text(str(item))
+        ][:IMAGE_ANNOTATION_MAX_CALLOUTS]
+        ui_path = clean_text(str(parsed.get("ui_path") or ""))
         is_decorative = bool(parsed.get("is_decorative"))
         return {
             "model": self.config.model,
             "image_type": image_type or "unknown",
             "summary": summary,
+            "ui_path": ui_path,
             "key_text": key_text,
+            "callouts": callouts,
             "is_decorative": is_decorative,
             "prompt_version": IMAGE_ANNOTATION_PROMPT_VERSION,
             "schema_version": IMAGE_ANNOTATION_SCHEMA_VERSION,
@@ -915,16 +1001,20 @@ class CodexImageAnnotator:
     ) -> str:
         heading_lines = "\n".join(f"- {heading}" for heading in heading_context if heading) or "- (none)"
         parts = [
-            "你在为企业知识库里的文档图片生成检索友好的简短注解。",
+            "你在为企业知识库里的文档图片生成检索友好的结构化注解，结果会插入到 Markdown 中图片下方，供大模型检索和回答时引用。",
             "只根据图片和提供的文档上下文输出 JSON，不要输出额外解释。",
             "",
-            "要求：",
-            "- summary: 1 句中文摘要，优先描述图片本身展示的页面、拓扑、设备、流程或表格内容；仅在需要消歧时少量利用文档上下文。",
-            "- key_text: 最多 4 条图片中肉眼可见、对检索最有价值的文字或字段；没有就返回空数组。",
-            "- image_type: 用简短英文 snake_case，例如 ui_screenshot、topology_diagram、device_photo、flowchart、alarm_screenshot、table_screenshot、decorative。",
-            "- is_decorative: 仅当图片主要是 logo、装饰、封面背景、分隔图或重复性极高且不增加技术信息时设为 true。",
-            "- 不要编造图片中看不清的文字。",
-            "- 如果上下文已经给出图注或章节信息，可以利用它帮助判断图片对象，但不要把摘要写成强依赖某篇文档步骤的描述。",
+            IMAGE_ANNOTATION_DOMAIN_CONTEXT,
+            "",
+            "字段要求：",
+            "- summary: 1-3 句中文，说明图片展示了什么、用于什么操作或得出什么结论；流程/信令图要说明流程类型（如 NG/N2 切换、Xn 切换、S1 切换、异系统切换、附着/注册）以及节点和走向；不要写图中和上下文都没有的信息。",
+            "- ui_path: 若是页面截图，写出图中可见的菜单/导航路径（如 \"BTS Setting > Mobility Parameter > Inter-Freq\"）；看不到路径或不是页面截图时为空字符串。",
+            f"- key_text: 最多 {IMAGE_ANNOTATION_MAX_KEY_TEXT} 条对检索和回答最有价值的图中文字，每条只写一个字段或一个对象（如 \"PCI=221\"），不要把多个字段拼在一条里；信息少时可以更少，没有就返回空数组。",
+            f"- callouts: 最多 {IMAGE_ANNOTATION_MAX_CALLOUTS} 条，图中红框、箭头、高亮或手写标注所指的内容及其说明文字（作者强调的重点）；没有就返回空数组。",
+            "- image_type: 简短英文 snake_case，如 ui_screenshot、terminal_screenshot、log_screenshot、table_screenshot、topology_diagram、sequence_diagram、flowchart、installation_diagram、device_diagram、device_photo、ui_icon、logo、decorative。",
+            "- is_decorative: 仅当图片是 logo、装饰、封面背景或分隔图、不含技术信息时为 true（仍需给出简短 summary）；界面中的功能图标不算装饰。",
+            "",
+            IMAGE_ANNOTATION_TYPE_HINTS,
             "",
             f"文档标题: {document_title}",
             f"文档路径: {document_path}",
@@ -1194,9 +1284,11 @@ class DocxMarkdownConverter:
         style_num_id, style_ilvl = self._resolved_style_numpr(style_id)
         num_id = direct_num_id or style_num_id
         ilvl = direct_ilvl if direct_ilvl is not None else style_ilvl
-        if num_id in {None, "", "0"} or ilvl is None:
+        if num_id in {None, "", "0"}:
             return None, None
-        return num_id, ilvl
+        # Word treats a numPr without w:ilvl as level 0 (common for "heading 1" styles);
+        # skipping it left chapter headings unnumbered and every section rendered as "1.x".
+        return num_id, 0 if ilvl is None else ilvl
 
     def _advance_numbering(self, num_id: str, ilvl: int) -> dict[str, object] | None:
         abstract_id = self.num_id_to_abstract.get(num_id)
@@ -3064,8 +3156,13 @@ class PptxMarkdownConverter:
         return ""
 
     def _shape_has_image(self, shape) -> bool:
-        if hasattr(shape, "image"):
-            return True
+        # hasattr() only swallows AttributeError; python-pptx raises ValueError("no embedded image")
+        # for linked pictures, which used to fail the whole deck.
+        try:
+            if hasattr(shape, "image"):
+                return True
+        except ValueError:
+            return False
         shape_type = getattr(shape, "shape_type", None)
         return shape_type in {MSO_SHAPE_TYPE.PICTURE, MSO_SHAPE_TYPE.LINKED_PICTURE}
 
@@ -3313,9 +3410,15 @@ def annotation_markdown_block(annotation: dict[str, object]) -> str:
     if not summary:
         return ""
     lines = [f"> 图像注解：{summary}"]
+    ui_path = clean_text(str(annotation.get("ui_path") or ""))
+    if ui_path:
+        lines.append(f"> 界面路径：{ui_path}")
     key_text = [clean_text(str(item)) for item in annotation.get("key_text") or [] if clean_text(str(item))]
     if key_text:
         lines.append(f"> 图中文字：{'；'.join(key_text)}")
+    callouts = [clean_text(str(item)) for item in annotation.get("callouts") or [] if clean_text(str(item))]
+    if callouts:
+        lines.append(f"> 图中标注：{'；'.join(callouts)}")
     return "\n".join(lines)
 
 
@@ -3326,10 +3429,18 @@ def annotation_html_block(annotation: dict[str, object]) -> str:
     parts = [
         f'<div class="image-annotation"><strong>图像注解：</strong>{html.escape(summary)}</div>'
     ]
+    ui_path = clean_text(str(annotation.get("ui_path") or ""))
+    if ui_path:
+        parts.append(f'<div class="image-annotation-path"><strong>界面路径：</strong>{html.escape(ui_path)}</div>')
     key_text = [clean_text(str(item)) for item in annotation.get("key_text") or [] if clean_text(str(item))]
     if key_text:
         parts.append(
             f'<div class="image-annotation-text"><strong>图中文字：</strong>{html.escape("；".join(key_text))}</div>'
+        )
+    callouts = [clean_text(str(item)) for item in annotation.get("callouts") or [] if clean_text(str(item))]
+    if callouts:
+        parts.append(
+            f'<div class="image-annotation-callouts"><strong>图中标注：</strong>{html.escape("；".join(callouts))}</div>'
         )
     return "".join(parts)
 
@@ -3413,6 +3524,8 @@ def annotation_state_matches(meta: dict[str, object], config: ImageAnnotationCon
     return (
         stored.get("enabled") is True
         and stored.get("model") == config.model
+        and stored.get("prompt_version") == IMAGE_ANNOTATION_PROMPT_VERSION
+        and stored.get("schema_version") == IMAGE_ANNOTATION_SCHEMA_VERSION
         and stored.get("limit_per_doc") == config.limit_per_doc
         and (
             stored.get("unsupported_suffixes") is None
@@ -3440,6 +3553,8 @@ def annotate_document_images(
         metadata["image_annotation"] = {
             "enabled": True,
             "model": config.model,
+            "prompt_version": IMAGE_ANNOTATION_PROMPT_VERSION,
+            "schema_version": IMAGE_ANNOTATION_SCHEMA_VERSION,
             "limit_per_doc": config.limit_per_doc,
             "unsupported_suffixes": sorted(config.unsupported_suffixes),
             "annotated_block_count": 0,
@@ -3470,6 +3585,53 @@ def annotate_document_images(
 
     limit = config.limit_per_doc if config.limit_per_doc and config.limit_per_doc > 0 else None
 
+    def annotate_occurrence(occurrence: dict[str, object], image_path: Path, context: dict[str, object]) -> dict[str, object]:
+        return annotator.annotate(
+            image_path=image_path,
+            image_sha256=str(occurrence.get("content_sha256") or sha256_file(image_path)),
+            document_title=str(metadata.get("title") or ""),
+            document_path=str(metadata.get("source_relative_path") or ""),
+            heading_context=list(context.get("heading_context") or []),
+            caption=clean_text(str(occurrence.get("caption") or "")),
+            previous_text=str(context.get("previous_text") or ""),
+            next_text=str(context.get("next_text") or ""),
+            alt_text=clean_text(str(occurrence.get("alt_text") or "")),
+            annotation_cache=annotation_cache,
+        )
+
+    # Prefetch annotations concurrently; results are still consumed (and cached) in document order below.
+    prefetched: dict[int, object] = {}
+    prefetch_pool: ThreadPoolExecutor | None = None
+    if config.parallel > 1 and limit is None:
+        jobs: list[tuple[int, dict[str, object], Path, dict[str, object]]] = []
+        position = 0
+        for block in blocks:
+            if not is_image_block(block.strip()) or not image_block_sequences:
+                continue
+            position += 1
+            if position > len(image_block_sequences):
+                break
+            seq = int(image_block_sequences[position - 1])
+            occ = sequence_to_occurrence.get(seq)
+            if occ is None:
+                continue
+            img = (doc_path.parent / str(occ.get("output_path") or "")).resolve()
+            if img.suffix.lower() in config.unsupported_suffixes:
+                continue
+            jobs.append((seq, occ, img, contexts.get(seq, {})))
+        queued = {seq for seq, *_ in jobs}
+        for seq, occ in sorted(sequence_to_occurrence.items()):
+            if occ.get("container") != "table_cell" or int(seq) in queued:
+                continue
+            img = (doc_path.parent / str(occ.get("output_path") or "")).resolve()
+            if img.suffix.lower() in config.unsupported_suffixes:
+                continue
+            jobs.append((int(seq), occ, img, contexts.get(int(seq), {})))
+        if len(jobs) > 1:
+            prefetch_pool = ThreadPoolExecutor(max_workers=config.parallel)
+            for seq, occ, img, ctx in jobs:
+                prefetched[seq] = prefetch_pool.submit(annotate_occurrence, occ, img, ctx)
+
     for block in blocks:
         stripped = block.strip()
         inserted_blocks.append(block)
@@ -3496,18 +3658,8 @@ def annotate_document_images(
             continue
         context = contexts.get(int(sequence), {})
         try:
-            annotation = annotator.annotate(
-                image_path=image_path,
-                image_sha256=str(occurrence.get("content_sha256") or sha256_file(image_path)),
-                document_title=str(metadata.get("title") or ""),
-                document_path=str(metadata.get("source_relative_path") or ""),
-                heading_context=list(context.get("heading_context") or []),
-                caption=clean_text(str(occurrence.get("caption") or "")),
-                previous_text=str(context.get("previous_text") or ""),
-                next_text=str(context.get("next_text") or ""),
-                alt_text=clean_text(str(occurrence.get("alt_text") or "")),
-                annotation_cache=annotation_cache,
-            )
+            future = prefetched.pop(int(sequence), None)
+            annotation = future.result() if future is not None else annotate_occurrence(occurrence, image_path, context)
             occurrence["annotation"] = annotation
             occurrence["annotation_status"] = "cached" if annotation.get("cache_hit") else "annotated"
             occurrence["annotation_heading_context"] = list(context.get("heading_context") or [])
@@ -3539,6 +3691,8 @@ def annotate_document_images(
                 f"image annotation failed for {image_rel_path}: {error_message}"
             )
             if config.fail_on_error or is_annotation_budget_error(error_message) or is_annotation_setup_error(error_message):
+                if prefetch_pool is not None:
+                    prefetch_pool.shutdown(wait=False, cancel_futures=True)
                 raise RuntimeError(f"image annotation failed for {image_rel_path}: {error_message}") from exc
 
     updated_markdown = "\n\n".join(block.rstrip() for block in inserted_blocks if block and block.strip()).strip() + "\n"
@@ -3560,18 +3714,8 @@ def annotate_document_images(
         sequence = int(occurrence.get("sequence"))
         context = contexts.get(sequence, {})
         try:
-            annotation = annotator.annotate(
-                image_path=image_path,
-                image_sha256=str(occurrence.get("content_sha256") or sha256_file(image_path)),
-                document_title=str(metadata.get("title") or ""),
-                document_path=str(metadata.get("source_relative_path") or ""),
-                heading_context=list(context.get("heading_context") or []),
-                caption=clean_text(str(occurrence.get("caption") or "")),
-                previous_text=str(context.get("previous_text") or ""),
-                next_text=str(context.get("next_text") or ""),
-                alt_text=clean_text(str(occurrence.get("alt_text") or "")),
-                annotation_cache=annotation_cache,
-            )
+            future = prefetched.pop(sequence, None)
+            annotation = future.result() if future is not None else annotate_occurrence(occurrence, image_path, context)
             occurrence["annotation"] = annotation
             occurrence["annotation_status"] = "cached" if annotation.get("cache_hit") else "annotated"
             occurrence["annotation_heading_context"] = list(context.get("heading_context") or [])
@@ -3599,6 +3743,8 @@ def annotate_document_images(
                 f"image annotation failed for {image_rel_path}: {error_message}"
             )
             if config.fail_on_error or is_annotation_budget_error(error_message) or is_annotation_setup_error(error_message):
+                if prefetch_pool is not None:
+                    prefetch_pool.shutdown(wait=False, cancel_futures=True)
                 raise RuntimeError(f"image annotation failed for {image_rel_path}: {error_message}") from exc
 
     updated_markdown = replace_table_image_annotation_placeholders(updated_markdown, sequence_to_occurrence)
@@ -3613,9 +3759,13 @@ def annotate_document_images(
     feature_flags = metadata.setdefault("feature_flags", {})
     if isinstance(feature_flags, dict):
         feature_flags["contains_image_annotations"] = annotated_blocks > 0
+    if prefetch_pool is not None:
+        prefetch_pool.shutdown(wait=True, cancel_futures=True)
     metadata["image_annotation"] = {
         "enabled": True,
         "model": config.model,
+        "prompt_version": IMAGE_ANNOTATION_PROMPT_VERSION,
+        "schema_version": IMAGE_ANNOTATION_SCHEMA_VERSION,
         "limit_per_doc": config.limit_per_doc,
         "unsupported_suffixes": sorted(config.unsupported_suffixes),
         "annotated_block_count": annotated_blocks,
@@ -4106,6 +4256,17 @@ def parse_args() -> argparse.Namespace:
         help="Timeout in seconds for each image annotation request. Default: 180.",
     )
     parser.add_argument(
+        "--image-annotation-full-codex-startup",
+        action="store_true",
+        help="Do not pass the lean -c overrides to codex exec (debugging only; ~2.6 MB download per image).",
+    )
+    parser.add_argument(
+        "--image-annotation-parallel",
+        type=int,
+        default=4,
+        help="Concurrent image annotation requests per document (total is roughly workers x this). Default: 4.",
+    )
+    parser.add_argument(
         "--image-annotation-limit-per-doc",
         type=int,
         help="Optional cap on how many standalone images to annotate per document.",
@@ -4183,6 +4344,8 @@ def main() -> int:
         command=args.image_annotation_command,
         timeout_seconds=args.image_annotation_timeout,
         limit_per_doc=args.image_annotation_limit_per_doc,
+        parallel=max(1, int(args.image_annotation_parallel)),
+        lean=not args.image_annotation_full_codex_startup,
         fail_on_error=bool(args.image_annotation_fail_on_error),
     )
     image_annotation_cache = ImageAnnotationCache(output_root / ".image-annotation-cache.jsonl") if image_annotation.enabled else None

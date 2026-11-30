@@ -845,10 +845,10 @@ describe("ZendeskIntegrationService", () => {
       expect(prompts[0]).toContain("requester_email: requester@example.com");
       expect(prompts[0]).toContain("Internal enabled skill activation hints for this run.");
       expect(prompts[0]).toContain("Use the support ticket triage workflow before drafting a Zendesk action.");
-      expect(prompts[0]).toContain("Mounted knowledge sets are available.");
+      expect(prompts[0]).toContain("Product documentation is mounted read-only");
       expect(prompts[0]).toContain("mounted_knowledge_sets:");
       expect(prompts[0]).toContain("relative_path: .agent-studio/knowledge-sets/Docs");
-      expect(prompts[0]).toContain('search_example: rg -n -i -L "<ticket keywords>" ".agent-studio/knowledge-sets/Docs"');
+      expect(prompts[0]).not.toContain("search_example");
       expect(prompts[0]).toContain(
         "local_path: .zendesk/attachments/cache/example.zendesk.com/ticket-123/comment-101/att-7788-signal screenshot.png"
       );

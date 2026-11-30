@@ -10,10 +10,9 @@ const ARTIFACT_PUBLICATION_LIMIT = 50;
 const ARTIFACT_PUBLICATION_ROLES = new Set(["final", "preview", "intermediate", "source"]);
 
 export const ARTIFACT_PUBLICATION_HINT = [
-  "Internal artifact publication requirement: when the user asks to create, edit, convert, or export a file, explicitly publish the final deliverable after validating its content and layout.",
-  "Publish from the session workspace with `node .agent-studio/artifact-cli.mjs publish --path <file-path> [--name <user-visible-file-name>]`.",
-  "Publish only final files the user should download. Do not publish build scripts, temporary files, preview images, validation reports, or intermediate artifacts unless the user explicitly requests them.",
-  "Reference the file in the final response only after publication succeeds. Do not explain the publication tool, manifest, or internal paths to the user."
+  "File delivery: a file appears in the user's file panel only after `node .agent-studio/artifact-cli.mjs publish --path <file-path> [--name <user-visible-file-name>]` succeeds; other files in the workspace are not visible to the user.",
+  "Publish the validated final deliverables the user asked for; build scripts, temporary files, previews and validation reports stay unpublished unless the user asks for them. Reference a file in the reply only after its publication succeeds.",
+  "The command, its manifest and workspace paths are internal; the user sees only the published files."
 ].join("\n");
 
 export type ArtifactPublicationPaths = {

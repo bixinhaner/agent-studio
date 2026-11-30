@@ -40,9 +40,8 @@ describe("workload isolation", () => {
   });
   it("tells the agent how to recognise and recover from a memory-limit kill", () => {
     expect(WORKLOAD_MEMORY_HINT).toContain(`${WORKLOAD_MEMORY_LIMIT_GIB} GiB`);
-    expect(WORKLOAD_MEMORY_HINT).toContain(`--max-old-space-size above ${WORKLOAD_NODE_MAX_OLD_SPACE_MB}`);
-    expect(WORKLOAD_MEMORY_HINT).toContain("exit code 137");
-    expect(WORKLOAD_MEMORY_HINT).toContain("Do not rerun it unchanged");
+    expect(WORKLOAD_MEMORY_HINT).toContain(`--max-old-space-size=${WORKLOAD_NODE_MAX_OLD_SPACE_MB}`);
+    expect(WORKLOAD_MEMORY_HINT).toContain("Exit code 137");
   });
   it("keeps the hinted limit in sync with the cgroup broker", () => {
     const guard = readFileSync(new URL("../../scripts/agent-studio-workload-guard.py", import.meta.url), "utf8");

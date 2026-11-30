@@ -414,10 +414,10 @@ export function sharedRuntimeHint(settings: SystemSettingsPythonRuntime | undefi
   if (!effective.enabled || !effective.injectRuntimeHint) return undefined;
   if (!effective.preferSharedPackages) return undefined;
   return [
-    "Internal runtime guidance: a shared runtime is preconfigured through environment variables.",
+    "Shared runtime (configured through environment variables):",
     "Python packages for spreadsheets, documents, charts (matplotlib, plotly), images (Pillow, OpenCV, cairosvg), HTML parsing (bs4, lxml), archives (py7zr, rarfile), scipy and offline translation are already importable.",
-    "Command-line tools ImageMagick (identify, convert, montage), ffmpeg, ffprobe, zip, 7z, bsdtar, sqlite3, xmllint and uv are installed. Playwright with Chromium is installed under PLAYWRIGHT_BROWSERS_PATH; do not download browsers again.",
-    "Package and model caches are shared, so repeated installs are fast. Do not create a session-specific virtual environment or reinstall common libraries. Install a missing dependency only when the task needs it."
+    "Command-line tools ImageMagick (identify, convert, montage), ffmpeg, ffprobe, zip, 7z, bsdtar, sqlite3, xmllint and uv are installed. Playwright with Chromium is installed under PLAYWRIGHT_BROWSERS_PATH.",
+    "This environment and its package and model caches are shared by every user and conversation on the server. A per-conversation virtual environment or reinstall of these libraries duplicates them on shared disk and is not used here; install a missing dependency only when the task needs it."
   ].join("\n");
 }
 

@@ -103,8 +103,8 @@ export function buildZendeskAgentPrompt(
       ? "9. This ticket was triggered by a missed call, voicemail, or call transcript. Treat it as a customer contact that requires internal support follow-up. Do not send a public reply; produce an internal note with the caller identity, callback/contact details, request summary, risk notes, and recommended next action."
       : undefined,
     hasKnowledgeSets
-      ? "10. Mounted knowledge sets are available. Search the relevant mounted knowledge set files before concluding that local product documentation is unavailable. Include the document names or evidence checked in processSummary."
-      : "10. If no local knowledge sources are available, say what evidence is missing in processSummary.",
+      ? "10. Product documentation is mounted read-only (see mounted_knowledge_sets). Include the document names or evidence checked in processSummary."
+      : "10. No product documentation is mounted for this ticket. Say what evidence is missing in processSummary.",
     "11. Output only the JSON object. Do not output markdown, code fences, explanations, or any extra text."
   ].filter((line): line is string => Boolean(line));
 
@@ -135,13 +135,11 @@ export function buildZendeskAgentPrompt(
   if (hasKnowledgeSets) {
     ticketContext.push("", "mounted_knowledge_sets:");
     for (const knowledgeSet of knowledgeSets) {
-      const searchPath = knowledgeSet.relativePath || knowledgeSet.path;
       ticketContext.push(`  - name: ${knowledgeSet.name}`);
       if (knowledgeSet.id) ticketContext.push(`    id: ${knowledgeSet.id}`);
       if (knowledgeSet.relativePath) ticketContext.push(`    relative_path: ${knowledgeSet.relativePath}`);
       ticketContext.push(`    absolute_path: ${knowledgeSet.path}`);
       if (knowledgeSet.manifestPath) ticketContext.push(`    manifest_path: ${knowledgeSet.manifestPath}`);
-      ticketContext.push(`    search_example: rg -n -i -L "<ticket keywords>" "${searchPath}"`);
     }
   }
 

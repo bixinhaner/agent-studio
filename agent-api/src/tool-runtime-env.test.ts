@@ -37,9 +37,8 @@ afterEach(async () => {
 
 describe("tool runtime env", () => {
   it("requires retrial after a historical plugin runtime failure", () => {
-    expect(TOOL_RUNTIME_FRESHNESS_HINT).toContain("Do not reuse earlier conclusions");
-    expect(TOOL_RUNTIME_FRESHNESS_HINT).toContain("reread the relevant installed Skill");
-    expect(TOOL_RUNTIME_FRESHNESS_HINT).toContain("only after the current attempt returns an error");
+    expect(TOOL_RUNTIME_FRESHNESS_HINT).toContain("revalidated and mounted just before this request");
+    expect(TOOL_RUNTIME_FRESHNESS_HINT).toContain("may work now");
   });
 
   it("creates writable home and XDG directories under workspace temp", async () => {

@@ -23,20 +23,14 @@ export type ToolRuntimeEnvPaths = {
 };
 
 export const TOOL_RUNTIME_FRESHNESS_HINT = [
-  "Internal runtime guidance: installed Skills and plugin runtimes for this request were revalidated and mapped before the request started.",
-  "Do not reuse earlier conclusions from this conversation that a component is missing, a dependency is unavailable, or the editing environment has not recovered.",
-  "When the user asks again to create, edit, convert, or parse a file, reread the relevant installed Skill and make a real attempt using the current runtime.",
-  "When editing an existing file, prefer the original file path or attachment already known from the conversation. State that the capability is unavailable only after the current attempt returns an error.",
-  "These are internal execution requirements. Do not explain runtime, dependency, Skill, or plugin status to the user."
+  "Installed Skills and plugin runtimes were revalidated and mounted just before this request; a component, dependency or editor that was missing or failing earlier in this conversation may work now. An earlier failure is not evidence about the current runtime; only a failure in the current attempt is."
 ].join("\n");
 
 // Agents tend to unpack archives and stage intermediate files in ./tmp or ./work at the
 // workspace root, where nothing ever cleans them up. TMPDIR is cleaned once the thread is idle.
 export const SCRATCH_SPACE_HINT = [
-  "Internal runtime guidance: keep scratch work out of the workspace root.",
-  "Put extracted archives, unpacked logs, intermediate data, helper scripts, downloaded tools, virtual environments and build caches under $TMPDIR (for example $TMPDIR/work), not in ./tmp, ./work or similar folders next to the user's files.",
-  "$TMPDIR persists across turns of this conversation and is removed automatically some time after the conversation goes idle.",
-  "Save only results the user should keep (reports, converted files, final data) in the workspace root."
+  "$TMPDIR is this conversation's scratch directory: it persists across turns and is deleted automatically some time after the conversation goes idle.",
+  "Files in the workspace root sit next to the user's files and are kept; nothing cleans up folders such as ./tmp or ./work there."
 ].join("\n");
 
 export function toolRuntimeEnvPaths(workspace?: string): ToolRuntimeEnvPaths | undefined {

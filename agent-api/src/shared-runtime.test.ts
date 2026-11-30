@@ -120,7 +120,7 @@ describe("shared runtime", () => {
   });
 
   it("generates a hidden runtime hint only when package preference is enabled", () => {
-    expect(sharedRuntimeHint(enabledSettings)).toContain("shared runtime");
+    expect(sharedRuntimeHint(enabledSettings)).toContain("Shared runtime");
     expect(sharedRuntimeHint(enabledSettings)).toContain("PLAYWRIGHT_BROWSERS_PATH");
     expect(sharedRuntimeHint({ ...enabledSettings, injectRuntimeHint: false })).toBeUndefined();
     expect(sharedRuntimeHint({ ...enabledSettings, preferSharedPackages: false })).toBeUndefined();
