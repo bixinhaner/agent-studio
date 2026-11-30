@@ -1,0 +1,3 @@
+上线范围：本提交配合 2026-11-30 资料集切换（Docs 412 篇、Docs-Customer 345 篇）与三个智能体 MD（Tech-support、customer-tech-support、zendesk-auto）更新一起上线。
+部署会触发聊天服务蓝绿切换（index.ts、local-bridge-service.ts 改动）。
+未提交：agent-api/prisma/migrations/20260813030000_enforce_thread_message_position/ 为 9 月遗留，生产没有，不属于本次。
