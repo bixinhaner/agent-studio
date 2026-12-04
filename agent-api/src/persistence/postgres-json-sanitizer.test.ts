@@ -29,6 +29,23 @@ describe("sanitizeJsonForPostgres", () => {
     expect(Object.keys(source.runConfig)).toEqual(["tool\u0000name"]);
   });
 
+  it("replaces lone UTF-16 surrogates so a half-cut emoji cannot fail the message write", () => {
+    const source = {
+      content: [{ type: "text", text: "cut here \ud83d" }, { type: "text", text: "\ude00 orphan low, intact 😀" }],
+      [`key\ud83d`]: "x"
+    };
+
+    const result = sanitizeJsonForPostgres(source);
+
+    expect(result.replacementCount).toBe(3);
+    expect(result.value).toEqual({
+      content: [{ type: "text", text: "cut here \ufffd" }, { type: "text", text: "\ufffd orphan low, intact 😀" }],
+      "key\ufffd": "x"
+    });
+    expect(JSON.stringify(result.value)).not.toMatch(/\\ud[89ab]|\\ud[c-f]/i);
+    expect(source.content[0].text).toBe("cut here \ud83d");
+  });
+
   it("returns the original references when normal Unicode content is already safe", () => {
     const source = {
       text: "正常换行\nEspañol 😀",

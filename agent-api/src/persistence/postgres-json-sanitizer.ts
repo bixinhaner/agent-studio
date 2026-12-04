@@ -10,12 +10,27 @@ type SanitizeResult = {
   replacementCount: number;
 };
 
+// A lone UTF-16 surrogate (half of an emoji, e.g. output cut mid-character) serializes as an unpaired
+// `\uD83D` escape that Prisma and PostgreSQL both reject, losing the whole message write.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+function replaceLoneSurrogates(value: string): SanitizeResult {
+  let replacementCount = 0;
+  const replaced = value.replace(LONE_SURROGATE, () => {
+    replacementCount += 1;
+    return "\uFFFD";
+  });
+  return { value: replacementCount ? replaced : value, replacementCount };
+}
+
 function sanitizeString(value: string): SanitizeResult {
-  if (!value.includes("\u0000")) return { value, replacementCount: 0 };
-  const parts = value.split("\u0000");
+  const surrogates = replaceLoneSurrogates(value);
+  const text = surrogates.value as string;
+  if (!text.includes("\u0000")) return surrogates;
+  const parts = text.split("\u0000");
   return {
     value: parts.join(POSTGRES_JSON_NUL_REPLACEMENT),
-    replacementCount: parts.length - 1
+    replacementCount: surrogates.replacementCount + parts.length - 1
   };
 }
 
