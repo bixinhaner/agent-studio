@@ -226,6 +226,18 @@ function renderSurface(components: Node[], data: unknown): string {
           .join("\n");
       case "Figure":
         return str(props.caption) ? `（图：${str(props.caption)}）` : "";
+      case "Image": {
+        const url = str(props.url);
+        const label = str(props.description);
+        if (/^https?:\/\//i.test(url) && !["icon", "avatar"].includes(str(props.variant))) return `![${label}](${url})`;
+        return label ? `（图：${label}）` : "";
+      }
+      case "Video":
+      case "AudioPlayer": {
+        const url = str(props.url);
+        const label = str(props.description) || (node.component === "Video" ? "视频" : "音频");
+        return /^https?:\/\//i.test(url) ? `[${label}](${url})` : `（${label}）`;
+      }
       case "Calculator": {
         const title = str(props.title);
         const inputs = asRecords(props.inputs).map((input) => `- ${str(input.label || input.key)}：${str(input.value)}${str(input.unit) ? ` ${str(input.unit)}` : ""}`);

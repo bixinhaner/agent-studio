@@ -1,5 +1,6 @@
 import fs from "node:fs";
-import { createA2uiExpressFormat } from "../../src/features/a2ui/a2ui-catalog";
+import { MessageProcessor } from "@a2ui/web_core";
+import { a2uiCompileCatalog, createA2uiExpressFormat } from "../../src/features/a2ui/a2ui-catalog";
 import { lintA2uiSurface } from "../../src/features/a2ui/a2ui-design-lint";
 
 /**
@@ -48,7 +49,13 @@ function main(): number {
       const findings = messages.flatMap((message) =>
         message.createSurface ? lintA2uiSurface(message.createSurface.components ?? [], message.createSurface.dataModel ?? {}) : []
       );
-      const errors = findings.filter((finding) => finding.level === "error");
+      // The renderer validates every component against its schema again; run
+      // the same check so a block that compiles but would not render fails here.
+      const processor = new MessageProcessor([a2uiCompileCatalog() as never], () => {});
+      const renderErrors = processor.processMessagesWithErrors(messages as never).map(
+        (entry) => (entry as { error?: { message?: string } }).error?.message ?? JSON.stringify(entry)
+      );
+      const errors = [...renderErrors.map((message) => ({ level: "error" as const, message })), ...findings.filter((finding) => finding.level === "error")];
       const hints = findings.filter((finding) => finding.level === "hint");
       if (errors.length) {
         failed += 1;
@@ -63,7 +70,6 @@ function main(): number {
       console.error(`ERROR block ${index + 1}: ${errorText(error)}`);
     }
   });
-  if (blocks.length > 1) console.log(`Note: ${blocks.length} blocks found; Agent Studio replies should contain at most one card.`);
   return failed ? 1 : 0;
 }
 

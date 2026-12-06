@@ -1,5 +1,5 @@
 import { SkillGenerator } from "@a2ui/agent";
-import { A2UI_ALLOWED_COMPONENTS, a2uiCompileCatalog, createA2uiExpressFormat } from "./a2ui-catalog";
+import { a2uiCompileCatalog, createA2uiExpressFormat } from "./a2ui-catalog";
 
 /**
  * Pattern fragments in the skill. Each is a small, complete card that shows
@@ -101,28 +101,121 @@ go = Button(Text("按这个场景出方案"), "primary", Event("plan", {scene: $
   }
 ];
 
-const SHAPE_GUIDE = `| The answer is… | Form |
+/**
+ * Composition techniques: how A2UI's own mechanisms combine (data binding,
+ * templates, grids, modals, media, formatting, actions). Each fragment is
+ * tested to compile, pass the renderer's schema checks and render.
+ */
+export const A2UI_SKILL_TECHNIQUES: { title: string; lead: string; code: string }[] = [
+  {
+    title: "Live values through the data model",
+    lead: "An input writes to a data path (`$/plan/users`); every component that reads that path — Text, Metric, Progress, Badge, Chart data — updates as the user drags or types, with no round trip. `formatString(\"…${/path}…\")` puts live values into text; functions nest inside it with named arguments. Bindings do not do arithmetic: for derived numbers use a Calculator.",
+    code: `surface("live-licence")
+$/plan = {users: 120, licences: 200}
+root = Card(col)
+col = Column([users, licences, use])
+users = Slider("并发用户", 10, 500, $/plan/users)
+licences = Slider("已购许可", 100, 1000, $/plan/licences)
+use = Progress("许可占用", $/plan/users, $/plan/licences, caption=formatString("\${formatNumber(value: \${/plan/users}, decimals: 0)} / \${/plan/licences} 用户"))`
+  },
+  {
+    title: "Repeating a template over data",
+    lead: "`_template($/items, tpl)` as the children of a List, Row or Column renders `tpl` once per item; inside the template, `$name` reads the item's field (relative path) and `@index()` its position. Good for sites, products, people, steps — anything with several items of the same shape. A horizontal List wraps into a grid of equal cards.",
+    code: `surface("site-cards")
+$/sites = [{name: "雅加达-01", status: "在线", load: 72}, {name: "泗水-03", status: "告警", load: 91}, {name: "万隆-02", status: "在线", load: 35}]
+root = List(_template($/sites, site), "horizontal")
+site = Card(Column([Row([Icon("radio-tower", "brand"), Text(formatString("**\${name}** · \${status}"))], _, "center"), Progress("负载", $load, 100)]))`
+  },
+  {
+    title: "Dashboards: cards side by side",
+    lead: "The root can be any component. A Row of Cards with `weight` gives a dashboard whose panels share the width (they stack on a phone); a Column of Cards gives separate panels; a Card inside a Card becomes a tinted block. `Divider()` separates parts (`Divider(\"vertical\")` inside a Row).",
+    code: `surface("ops-board")
+root = Row([left, right])
+left = Card(Column([Metric("在线率", "99.2%", "+0.3%", "positive"), Divider(), Metric("告警", "3 条", caption="均为次要")]), weight=2)
+right = Card(Chart("bar", [{label: "雅加达", 告警: 2}, {label: "泗水", 告警: 1}, {label: "万隆", 告警: 0}], "各区告警"), weight=3)`
+  },
+  {
+    title: "Detail on demand",
+    lead: "Keep the surface short and put depth one click away: `Modal(trigger, content)` opens any component tree in a dialog from a Button; `Collapsible` expands in place; `Tabs` switch between views. A Button whose Event has no context and no userMessage only acts inside the card.",
+    code: `surface("spec-detail")
+root = Card(col)
+col = Column([Row([Icon("cpu", "brand", 22), Text("**NL0402 BBU** · 4 × 10GE 前传", weight=1), more], _, "center")])
+more = Modal(Button(Row([Icon("info"), Text("完整参数")], _, "center"), "borderless", Event("open_spec")), KeyValue([{label: "前传", value: "4 × 10GE SFP+"}, {label: "功耗", value: "< 100 W"}, {label: "供电", value: "-48 V DC"}], 2))`
+  },
+  {
+    title: "Pictures, video, sound and icons",
+    lead: "`Image` (variants icon, avatar, smallFeature, mediumFeature, largeFeature, header), `Figure` (an image with caption and zoom), `Video` and `AudioPlayer` take an https URL or a knowledge-base / conversation file path. A YouTube or Bilibili page shows as a play link. `Icon` goes anywhere: beside a title in a Row, inside a Button, in a template.",
+    code: `surface("media")
+root = Column([Row([Image("/usr/local/agent-studio/data/knowledge-sets/Docs/Product-Document/Nova233/media/front.png", "Nova 233", "contain", "smallFeature"), Column([Text("**Nova 233 安装视频**"), Text("立杆与抱箍安装，约 6 分钟", "caption")], weight=1)], _, "center"), Video("https://www.bilibili.com/video/BV1xx411c7mD")])`
+  },
+  {
+    title: "Formatting values",
+    lead: "`formatNumber(value, decimals?, grouping?)`, `formatCurrency(value, currency, decimals?)`, `formatDate(value, format)` and `pluralize` work on literals and bindings, alone or inside `formatString`. Dates are RFC 3339 strings.",
+    code: `surface("formats")
+$/order = {total: 128450.5, sites: 3, due: "2026-12-20T00:00:00Z"}
+root = Card(KeyValue([{label: "合同金额", value: formatCurrency($/order/total, "CNY", 2)}, {label: "站点", value: formatString("\${/order/sites} 个")}, {label: "交付日期", value: formatDate($/order/due, "yyyy-MM-dd")}, {label: "单价", value: formatNumber(42816.83, 0, true)}], 2))`
+  },
+  {
+    title: "Inputs, checks and actions",
+    lead: "Inputs bind to the data model; checks (`?required`, `?email`, `?regex`, `?numeric`, `?length`, combined with `and` / `or` / `not`) mark fields, and checks on a Button disable it until they pass. An Event's `userMessage` is drafted into the message box for the user to send (`formatString` brings in the form values); `openUrl(\"https://…\")` opens a page in a new tab.",
+    code: `surface("trial-form")
+$/f = {email: "", sites: 1, agree: false}
+root = Card(Column([email, sites, agree, Row([docs, go], "end")]))
+email = TextField("联系邮箱", $/f/email, checks=[?required("请填写邮箱"), ?email("邮箱格式不对")])
+sites = Slider("站点数", 1, 20, $/f/sites)
+agree = CheckBox("已阅读试用条款", $/f/agree)
+docs = Button(Text("查看条款"), "borderless", openUrl("https://www.example.com/terms"))
+go = Button(Text("生成试用申请"), "primary", Event("apply", {email: $/f/email}, userMessage=formatString("帮我写一份 \${/f/sites} 个站点的试用申请，联系邮箱 \${/f/email}")), checks=[?and([required($/f/email), $/f/agree], "填写邮箱并勾选条款")])`
+  }
+];
+
+const SHAPE_GUIDE = `| The content is… | Natural forms |
 | --- | --- |
-| a verdict, a yes/no, one result | \`Summary\` with the verdict's tone, then the reasons |
-| a few figures it turns on (capacity, power, rate, count, cost) | a \`Row\` of \`Metric\` tiles, often under a \`Summary\` |
-| a choice between 2–4 options | \`Compare\` with \`recommend\`; a \`Table\` only for 5+ options or many attributes |
-| a fault, symptom or "why" | \`Diagnosis\`: likely causes ranked, each with how to confirm and fix |
+| a verdict, a yes/no, one result | \`Summary\` (tone = the verdict), or a lead \`Metric\` |
+| a few figures it turns on | a \`Row\` of \`Metric\` tiles (\`trend\` for real series) |
+| a choice between options | \`Compare\` (2–4, with \`recommend\`); \`Table\` for many options or attributes |
+| a fault, symptom or "why" | \`Diagnosis\` |
 | a procedure in order | \`Timeline\` (status for progress), \`CodeBlock\` for commands |
-| checks to verify or prepare | \`Checklist\` (\`critical\` for must-pass items) |
-| a calculation or estimate with a known method | \`Calculator\`: the user's numbers as defaults, the main result \`primary\`, a \`sweep\` for the key trade-off |
-| parallel ideas, features, impacts, principles | \`Highlights\` with icons |
-| values over time, rankings, shares | \`Metric\` tiles with \`trend\`, \`Chart\` |
-| specs of one thing | \`Figure\` if the knowledge base has its picture, \`KeyValue\` (2 columns) |
-| one topic from several angles (history and impact, by role, by region) | \`Tabs\`, each tab in its own form |
-| status of several things, completion | \`Badge\`, \`Progress\` |
-| detail the user may skip | \`Collapsible\` |
+| checks to verify or prepare | \`Checklist\` |
+| a calculation with a known method | \`Calculator\`; simple live values with inputs bound to the data model |
+| parallel ideas, features, impacts | \`Highlights\`, or a List template of small Cards with an \`Icon\` |
+| several items of the same shape (sites, products, people) | \`List\` / \`Row\` with \`_template\` over a data list |
+| values over time, rankings, shares | \`Chart\`, \`Metric\` with \`trend\`, \`Progress\` |
+| several views at once | a \`Row\` of \`Card\`s (dashboard), or \`Tabs\` |
+| specs of one thing | \`KeyValue\`, with an \`Image\` / \`Figure\` if there is a picture |
+| something best seen or heard | \`Image\`, \`Figure\`, \`Video\`, \`AudioPlayer\` |
+| detail the user may skip | \`Collapsible\`, \`Modal\`, \`Tabs\` |
+| statuses and tags | \`Badge\`, \`Icon\` with a tone |
 | a choice or input the user must give next | \`ChoicePicker\`, \`TextField\`, \`CheckBox\`, \`Slider\`, \`DateTimeInput\` + \`Button\` |`;
 
+const BUILDING_BLOCKS = `- **Layout** — \`Card\` (a panel; a card inside a card is a tinted block), \`Column\`, \`Row\` (children share the width by \`weight\`; \`justify\` / \`align\`), \`List\` (vertical or horizontal; with \`_template\` it repeats over data), \`Tabs\`, \`Modal\`, \`Collapsible\`, \`Divider\`.
+- **Text and marks** — \`Text\` (Markdown; variant \`caption\` for small grey text), \`Icon\` (180 icons, tone and size), \`Badge\`, \`Callout\`, \`CodeBlock\`.
+- **Answers and evidence** — \`Summary\`, \`Metric\`, \`KeyValue\`, \`Table\`, \`Chart\` (bar, hbar, line, area, pie, donut), \`Progress\`, \`Timeline\`, \`Compare\`, \`Checklist\`, \`Diagnosis\`, \`Highlights\`, \`Calculator\`.
+- **Media** — \`Image\`, \`Figure\`, \`Video\`, \`AudioPlayer\`.
+- **Inputs** — \`TextField\`, \`CheckBox\`, \`ChoicePicker\` (options and values are strings), \`Slider\`, \`DateTimeInput\`; each binds to a data path.
+- **Actions** — \`Button\` with \`Event(name, context?, userMessage=…)\` (drafts a follow-up) or \`openUrl(url)\` (opens a page).
+- **Functions** — \`formatString\`, \`formatNumber\`, \`formatCurrency\`, \`formatDate\`, \`pluralize\`; checks \`required\`, \`regex\`, \`length\`, \`numeric\`, \`email\` with \`and\` / \`or\` / \`not\`; \`@index()\` in templates.
+
+Every component's properties that are not marked \`(static)\` accept a literal, a data binding (\`$/path\`) or a function call, so any component can show live or formatted values. Agent Studio's components (Summary, Metric, Compare…) are the quickest way to say common things well; when none fits, compose one from the primitives — a Row of an Icon and Text, a Card per item, a Column of Badges.`;
+
+function block(item: { title: string; lead: string; code: string }): string {
+  return `### ${item.title}
+
+${item.lead}
+
+\`\`\`
+<a2ui>
+${item.code}
+</a2ui>
+\`\`\``;
+}
+
 /**
- * Builds runtime-skills/a2ui/SKILL.md: agent-studio's design principles and
- * examples followed by the A2UI Express contract that @a2ui/agent generates
- * for the portal catalog. Regenerate with `npm run build:a2ui-skill` (agent-ui)
- * after upgrading @a2ui/* or changing the catalog; a test fails on drift.
+ * Builds runtime-skills/a2ui/SKILL.md: agent-studio's design principles,
+ * building blocks, composition techniques and patterns, followed by the A2UI
+ * Express contract that @a2ui/agent generates for the portal catalog.
+ * Regenerate with `npm run build:a2ui-skill` (agent-ui) after upgrading
+ * @a2ui/* or changing the catalog; a test fails on drift.
  */
 export function buildA2uiSkillMarkdown(versions: { agent: string; webCore: string }): string {
   const format = createA2uiExpressFormat();
@@ -141,61 +234,65 @@ export function buildA2uiSkillMarkdown(versions: { agent: string; webCore: strin
     )
     .trim();
 
-  const examples = A2UI_SKILL_EXAMPLES.map(
-    (example) => `### ${example.title}
-
-${example.lead}
-
-\`\`\`
-<a2ui>
-${example.code}
-</a2ui>
-\`\`\``
-  ).join("\n\n");
-
   return `---
 name: a2ui
-description: Native UI cards (verdicts, metrics, comparisons, diagnoses, checklists, live calculators, charts, timelines, forms) inside Agent Studio portal replies. Use only when this turn's runtime context says an A2UI renderer is available.
+description: Native UI inside Agent Studio portal replies — cards, dashboards, live inputs, charts, comparisons, diagnoses, checklists, calculators, media, modals and forms, composed freely from the A2UI v1.0 catalog. Use only when this turn's runtime context says an A2UI renderer is available.
 ---
 
-# Agent Studio A2UI cards
+# Agent Studio A2UI
 
-The Agent Studio portal renders A2UI v1.0 blocks inside your reply as native, theme-aware UI: verdict banners, metric tiles, side-by-side comparisons, ranked diagnoses, checklists, live calculators, icon highlights, figures, charts, tables, timelines, key-value sheets, code blocks, buttons and form fields. A block is A2UI Express text between literal \`<a2ui>\` and \`</a2ui>\` lines inside your normal Markdown reply.
+The Agent Studio portal renders A2UI v1.0 blocks inside your reply as native, theme-aware UI. A block is A2UI Express text between literal \`<a2ui>\` and \`</a2ui>\` lines inside your normal Markdown reply. The whole A2UI v1.0 basic catalog is available — layout, text, icons, images, video, audio, lists with templates, tabs, modals, inputs, buttons, data binding and every function — plus Agent Studio's components for answers (verdicts, metrics, comparisons, diagnoses, checklists, live calculators, charts, tables, timelines).
 
 Use A2UI only when this turn's runtime context says "A2UI renderer: available". Other channels (DingTalk, Zendesk, CREST, API) show the raw text, so never write \`<a2ui>\` there.
 
-## How to design a card
+## How to design
 
-Work in this order. The form comes from the content, so answers of different shapes should look different; there is no default layout.
+You are designing an interface for this answer, not filling a template. The form follows the content, so answers of different shapes look different.
 
-1. **Read the shape.** Before writing, name what the answer is: a verdict, figures, a choice, a fault, a procedure, checks, a calculation, parallel ideas, a series, a spec sheet, several angles. Most answers have one main shape and one or two supporting ones.
-2. **Pick the form for each shape** from the table below. Prefer the specific component: options are a \`Compare\`, a "why" is a \`Diagnosis\`, checks are a \`Checklist\`, a formula is a \`Calculator\`, figures are \`Metric\` tiles.
-3. **Put the takeaway first.** When the answer has a verdict or key result, open the card with a \`Summary\` or \`Metric\` tiles, not a \`Text("### …")\` heading. Component titles replace heading Text.
-4. **Keep it focused.** One main form plus at most two supporting parts; 2–6 top-level parts. Long or optional detail goes in a \`Collapsible\` or the Markdown after the card. Rows hold 2–4 items; the card is at most 760 px wide and often on a phone.
-5. **Callouts are for real caveats.** Use one only for a risk, a must-not-do or an important condition (tone \`warning\` or \`danger\`). Do not close the card with an info Callout that restates the answer.
-6. **Make it live when you can.** If the user asks to calculate or estimate and you know the method, give a \`Calculator\` instead of a fixed number or a form that asks them to send values back. Use only formulas from the knowledge base or established engineering practice, and state the method and its limits in \`note\`.
-7. **Accurate data only.** Every number, name, status and image must come from the conversation, tools or knowledge you were given; never invent sample data. Two or three numbers are Metrics, not a Chart.
-8. **Around the card.** Open the reply with one or two sentences of Markdown (when the card starts with a Summary, one sentence of context is enough; do not repeat the verdict). Do not restate the card in Markdown. Sources and links go after the card.
-9. **Next step.** When there is an obvious next request, add a Button whose \`userMessage\` is that request in the user's words; it is drafted into the message box, never sent automatically.
-10. **Skip the card** for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, documents, code files).
-11. Write the card in the user's language. Never put secrets, tokens or other users' data in a card; file paths only as a \`Figure\` source.
+1. **Read the shape.** Name what the answer is — a verdict, figures, a choice, a fault, a procedure, checks, a calculation, parallel ideas, a set of similar items, a series, several views, something to see or hear — and what the user will do with it.
+2. **Compose the form.** Start from the table below, then combine freely: any component can be the root, components nest, cards sit side by side, templates repeat over data, inputs drive other components through the data model, detail hides in a Modal or Collapsible. When no ready-made component fits, build one from primitives.
+3. **Lead with what matters.** The first thing the user sees should answer them: a Summary, a Metric row, a recommendation, a chart, a picture — whichever states it fastest. Component titles replace \`Text("### …")\` headings.
+4. **Let it breathe.** Group what belongs together; push optional depth into Tabs, Collapsible or a Modal. The surface is at most 760 px wide and often on a phone: Rows hold 2–4 items and wrap.
+5. **Make it live when it helps.** Inputs bound to the data model update other components instantly; a Calculator recomputes formulas you know (state the method and its limits in \`note\`). Prefer either over a form that asks the user to send values back.
+6. **Callouts are for real caveats** — a risk, a must-not-do, an important condition (tone \`warning\` or \`danger\`). Not as a closing summary.
+7. **Accurate data only.** Every number, name, status, image and link must come from the conversation, tools or knowledge you were given; never invent sample data or URLs.
+8. **Around the UI.** Open the reply with one or two sentences of Markdown and do not restate the UI in Markdown. One block is usual; when the answer has distinct parts (say a comparison, then rollout steps), several blocks with Markdown between them read well — each block has its own \`surface\` id and data model.
+9. **Next step.** When there is an obvious next request, add a Button whose \`userMessage\` is that request in the user's words; it is drafted into the message box, never sent automatically. Use \`openUrl\` for a page the user should open.
+10. **Skip A2UI** for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, documents, code files).
+11. Write in the user's language. Never put secrets, tokens or other users' data in a block.
 
 ## Shape → form
 
+Starting points, not rules:
+
 ${SHAPE_GUIDE}
 
-Text, Row, Column, List, Card, Tabs, Modal and Divider lay things out; \`Text\` renders Markdown (variant \`caption\` for small grey text).
+## Building blocks
+
+${BUILDING_BLOCKS}
+
+## Composition techniques
+
+${A2UI_SKILL_TECHNIQUES.map(block).join("\n\n")}
+
+## Patterns
+
+Answers of common shapes. They are fragments to combine and vary, not templates: a real answer often joins two, and an answer whose shape is not listed still follows the steps above.
+
+${A2UI_SKILL_EXAMPLES.map(block).join("\n\n")}
+
+## More examples
+
+\`references/a2ui-gallery.md\` (next to this file) holds the ~40 example cards that ship with A2UI v1.0 — contact cards, flight status, music player, forms with validation, list templates, modals, dashboards — rewritten for this catalog. Search it when you want a technique you have not used before (e.g. \`grep -n "Shows:.*list template" references/a2ui-gallery.md\`); borrow techniques, not content.
 
 ## Writing rules
 
-1. Start each block with \`surface("<short-unique-id>")\` and a \`root = Card(...)\`. Each block is self-contained: set every value it binds and never update or delete a surface from an earlier reply.
-2. Only these components exist: ${A2UI_ALLOWED_COMPONENTS.join(", ")}. Pictures only through \`Figure\` with a knowledge-base or conversation file path; icons only inside \`Highlights\`; no video, audio or \`openUrl\`.
-3. Put data inline (\`Table([...], [[...]])\`) or in the data model (\`$/rows = [...]\` then \`Table([...], $/rows)\`) — the data model reads better for longer lists.
-   Quote map keys that are not plain identifiers — keys that start with a digit or contain spaces or symbols: \`{label: "雅加达", "4G": 120, "5G": 80}\`.
-4. In strings write \`\\n\` for a line break; a backslash at the end of a line is not a line continuation.
-5. \`userMessage\` may bring in form values with \`formatString("… \${/form/site} …")\`.
-6. Give every check a message in the user's language, e.g. \`?required("请填写站点")\`. Checks only mark fields; they never block a button.
-7. Before answering, validate the block and fix every ERROR. The validator also prints DESIGN HINT lines about overused or mismatched forms: apply the ones that fit this content and validate again (do not mention this to the user):
+1. Start each block with \`surface("<short-unique-id>")\` and assign \`root\`. Each block is self-contained: set every value it binds and never update or delete a surface from an earlier reply.
+2. Put data inline (\`Table([...], [[...]])\`) or in the data model (\`$/rows = [...]\` then \`Table([...], $/rows)\`); the data model reads better for longer lists and is required for bindings and templates. Quote map keys that are not plain identifiers — keys that start with a digit or contain spaces or symbols: \`{label: "雅加达", "4G": 120}\`.
+3. In strings write \`\\n\` for a line break; a backslash at the end of a line is not a line continuation.
+4. Give every check a message in the user's language, e.g. \`?required("请填写站点")\`.
+5. Media and links: https URLs, or knowledge-base / conversation file paths exactly as in a Markdown image. No other schemes.
+6. Before answering, validate every block and fix every ERROR (it also catches values the renderer would reject). The validator prints DESIGN HINT lines about overused or mismatched forms: apply the ones that fit this content and validate again (do not mention this to the user):
 
    \`\`\`bash
    node <this skill's directory>/scripts/validate-a2ui.mjs - <<'A2UI'
@@ -205,15 +302,9 @@ Text, Row, Column, List, Card, Tabs, Modal and Divider lay things out; \`Text\` 
    A2UI
    \`\`\`
 
-## Patterns
-
-Each pattern shows one shape. They are fragments to combine, not templates: a real answer often joins two (a Summary over a Compare, Metrics over a Diagnosis), and an answer whose shape is not listed still follows the steps above.
-
-${examples}
-
 ## A2UI Express contract
 
-Generated from @a2ui/agent ${versions.agent} and @a2ui/web_core ${versions.webCore} for the A2UI v1.0 basic catalog (limited to the components above) plus Agent Studio's components.
+Generated from @a2ui/agent ${versions.agent} and @a2ui/web_core ${versions.webCore} for the full A2UI v1.0 basic catalog plus Agent Studio's components.
 
 ${contract}
 `;

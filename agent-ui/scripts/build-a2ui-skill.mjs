@@ -34,7 +34,7 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "a2ui-skill-"));
 try {
   const generator = path.join(tempDir, "generate.mjs");
   await build({ ...common, entryPoints: [path.join(uiRoot, "scripts", "a2ui-skill", "generate-entry.ts")], outfile: generator });
-  execFileSync(process.execPath, [generator, path.join(skillRoot, "SKILL.md"), versions.agent, versions.webCore], { stdio: "inherit" });
+  execFileSync(process.execPath, [generator, path.join(skillRoot, "SKILL.md"), versions.agent, versions.webCore, uiRoot], { stdio: "inherit" });
 } finally {
   fs.rmSync(tempDir, { recursive: true, force: true });
 }

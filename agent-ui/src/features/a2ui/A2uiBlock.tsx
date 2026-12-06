@@ -7,6 +7,16 @@ const A2uiSurfaceView = lazy(() => import("./A2uiSurfaceView"));
 
 export type A2uiFollowUp = { prompt: string; action: ActionPayload };
 
+/**
+ * Whether a card action asks for a follow-up. An event with neither a
+ * `userMessage` nor context is a placeholder (A2UI requires an action on every
+ * Button, e.g. the trigger of a Modal) and stays inside the card.
+ */
+export function a2uiActionWantsFollowUp(action: Pick<ActionPayload, "userMessage" | "context">): boolean {
+  if (typeof action.userMessage === "string" && action.userMessage.trim()) return true;
+  return Object.values(action.context ?? {}).some((value) => value !== undefined && value !== null && value !== "");
+}
+
 /** Text drafted into the composer when a card action fires. */
 export function a2uiActionPrompt(action: Pick<ActionPayload, "name" | "userMessage" | "context">): string {
   // Express has no line continuation: a model writing `\` before a newline in a
@@ -71,6 +81,7 @@ export function A2uiBlock(props: {
 
   const handleAction = useCallback(
     (action: ActionPayload) => {
+      if (!a2uiActionWantsFollowUp(action)) return;
       if (mode === "readonly" || !onFollowUp) {
         setLocalNotice("记录视图中不会发送卡片操作");
         return;

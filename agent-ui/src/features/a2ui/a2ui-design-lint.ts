@@ -1,5 +1,5 @@
 import { buildCalculatorModel } from "./a2ui-formula";
-import { PORTAL_ICON_NAMES } from "./a2ui-portal-components";
+import { portalIconName } from "./a2ui-portal-components";
 import { resolve } from "./a2ui-plain-text";
 import { hasEscapedLineBreak } from "./a2ui-text";
 
@@ -60,18 +60,26 @@ export function lintA2uiSurface(components: Node[], dataModel: unknown): DesignF
         if (!str(p.note)) hint(`Calculator ${node.id}: add a note with the method or standard the formulas follow and what they leave out.`);
         break;
       }
-      case "Figure": {
-        const src = str(p.src).trim();
-        if (/^(https?:)?\/\//i.test(src) || /^data:/i.test(src)) {
-          error(`Figure ${node.id}: only knowledge-base or conversation file paths are shown; "${src.slice(0, 60)}" is a web address. Drop the Figure or use a file path.`);
+      case "Figure":
+      case "Image":
+      case "Video":
+      case "AudioPlayer": {
+        const src = str(node.component === "Figure" ? p.src : p.url).trim();
+        if (src && !/^https?:\/\//i.test(src) && (/^[a-z][a-z0-9+.-]*:/i.test(src) && !/^(file|data:image\/)/i.test(src) || src.startsWith("//"))) {
+          error(`${node.component} ${node.id}: "${src.slice(0, 60)}" cannot be shown; use an https URL or a knowledge-base / conversation file path.`);
         }
+        break;
+      }
+      case "Icon": {
+        const name = p.name;
+        if (typeof name === "string" && !portalIconName(name)) hint(`Icon ${node.id}: unknown icon "${name}" shows as a dashed circle; pick a name from the Icon list.`);
         break;
       }
       case "Highlights": {
         const items = Array.isArray(p.items) ? p.items : [];
         const unknown = items
           .map((item) => str((item as Record<string, unknown>)?.icon))
-          .filter((icon) => icon && !(PORTAL_ICON_NAMES as readonly string[]).includes(icon.toLowerCase()));
+          .filter((icon) => icon && !portalIconName(icon));
         if (unknown.length) hint(`Highlights ${node.id}: unknown icon(s) ${[...new Set(unknown)].join(", ")} show as a sparkle; pick from the icon list.`);
         if (items.length === 1) hint(`Highlights ${node.id}: one tile is not a set of points; use Summary or Text.`);
         break;
@@ -121,7 +129,7 @@ export function lintA2uiSurface(components: Node[], dataModel: unknown): DesignF
 
   if (count("Callout") > 1) hint(`${count("Callout")} Callouts: keep one for the real caveat; fold the rest into the components they qualify.`);
 
-  const structural = ["Table", "Chart", "Metric", "Timeline", "KeyValue", "Compare", "Checklist", "Diagnosis", "Highlights", "Calculator", "Summary", "CodeBlock", "Progress", "Figure", "TextField", "ChoicePicker", "Tabs", "List"];
+  const structural = ["Table", "Chart", "Metric", "Timeline", "KeyValue", "Compare", "Checklist", "Diagnosis", "Highlights", "Calculator", "Summary", "CodeBlock", "Progress", "Figure", "TextField", "ChoicePicker", "Tabs", "List", "Image", "Video", "AudioPlayer", "Modal", "Slider"];
   if (!structural.some((type) => types.has(type))) hint("The card has only Text and Callouts; it adds little over Markdown. Use the component that fits the content's shape, or drop the card.");
 
   const numberMentions = components
@@ -138,11 +146,10 @@ export function lintA2uiSurface(components: Node[], dataModel: unknown): DesignF
     hint("The form only collects numbers to send back for a calculation; if you know the formula, a Calculator computes it live in the card instead.");
   }
 
-  // The layout the model falls back to: Card > Column > […, info Callout].
-  const root = byId.get("root");
-  const top = childIds(root).map((id) => byId.get(id));
-  const column = top.length === 1 && top[0]?.component === "Column" ? top[0] : undefined;
-  const sections = column ? childIds(column) : [];
+  // The layout the model falls back to: (Card >) Column > […, info Callout].
+  let column = byId.get("root");
+  while (column?.component === "Card") column = byId.get(childIds(column)[0] ?? "");
+  const sections = column?.component === "Column" ? childIds(column) : [];
   const last = byId.get(sections[sections.length - 1] ?? "");
   if (last?.component === "Callout" && ["info", "neutral", undefined].includes(str(props(last).tone) || undefined)) {
     hint("The card ends with an info Callout, the most repeated ending. Keep it only if it is a real caveat (then tone warning); put the takeaway in a Summary at the top instead.");

@@ -51,14 +51,27 @@ go = Button(Text("计算"), "primary", Event("calc", {}, userMessage="帮我计�
     expect(text).toContain("a: a string contains a literal");
   });
 
-  it("reports broken calculators and web images as errors", () => {
+  it("reports broken calculators and unshowable media as errors; web images are fine", () => {
     const findings = lint(`surface("z")
 root = Card(col)
-col = Column([c, img])
+col = Column([c, img, web, bad, icon])
 c = Calculator([{key: "x", label: "X", value: 1}], [{key: "y", label: "Y", formula: "x + nope", primary: true}], note="m")
-img = Figure("https://example.com/a.png")`);
+img = Figure("https://example.com/a.png")
+web = Image("https://example.com/b.png")
+bad = Video("javascript:alert(1)")
+icon = Icon("no-such-icon")`);
     const errors = findings.filter((finding) => finding.level === "error").map((finding) => finding.message).join("\n");
     expect(errors).toContain("未定义的变量 nope");
-    expect(errors).toContain("web address");
+    expect(errors).toContain("Video bad");
+    expect(errors).not.toContain("example.com");
+    expect(findings.map((finding) => finding.message).join("\n")).toContain('unknown icon "no-such-icon"');
+  });
+
+  it("finds the info-Callout ending whatever wraps the column", () => {
+    const text = lint(`surface("w")
+root = Column([s, note])
+s = Summary("可以")
+note = Callout("仅供参考。", "info")`).map((finding) => finding.message).join("\n");
+    expect(text).toContain("ends with an info Callout");
   });
 });

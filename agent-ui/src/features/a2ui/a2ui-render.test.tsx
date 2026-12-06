@@ -30,19 +30,17 @@ describe("A2UI compile", () => {
     expect(create.createSurface.components.map((component) => component.component)).toContain("Button");
   });
 
-  it("rejects components outside the agent-studio catalog", () => {
-    for (const component of ['Icon("home")', 'Image("https://example.com/a.png")', 'Video("https://example.com/a.mp4")']) {
+  it("rejects components outside the catalog", () => {
+    for (const component of ['Marquee("x")', 'Iframe("https://example.com")']) {
       const result = compileA2uiBlock(`surface("s")\nroot = ${component}`, true);
       expect(result.ok).toBe(false);
     }
   });
 
-  it("rejects openUrl", () => {
-    const result = compileA2uiBlock(
-      'surface("s")\nroot = Button(Text("go"), "primary", openUrl("https://example.com"))',
-      true
-    );
-    expect(result.ok).toBe(false);
+  it("accepts the basic media components, Material icon names and openUrl", () => {
+    for (const component of ['Icon("home")', 'Icon("radio-tower")', 'Image("https://example.com/a.png")', 'Video("https://example.com/a.mp4")', 'AudioPlayer("/a.mp3")', 'Button(Text("go"), "primary", openUrl("https://example.com"))']) {
+      expect(compileA2uiBlock(`surface("s")\nroot = ${component}`, true), component).toMatchObject({ ok: true });
+    }
   });
 
   it("reports syntax errors without the SDK help suffix", () => {
@@ -81,15 +79,15 @@ describe("A2uiBlock", () => {
   });
 
   it("shows a compact fallback with the source when the block does not compile", async () => {
-    const view = render(<A2uiBlock code={'surface("s")\nroot = Icon("home")'} complete mode="readonly" showErrorDetail />);
+    const view = render(<A2uiBlock code={'surface("s")\nroot = Marquee("home")'} complete mode="readonly" showErrorDetail />);
     await waitFor(() => expect(view.container.textContent).toContain("交互卡片无法显示"), { timeout: 5000 });
-    expect(view.container.querySelector(".a2ui-block-error-detail")?.textContent).toContain("Icon");
+    expect(view.container.querySelector(".a2ui-block-error-detail")?.textContent).toContain("Marquee");
   });
 
   it("keeps the source and compiler error out of the portal fallback", async () => {
-    const view = render(<A2uiBlock code={'surface("s")\nroot = Icon("home")'} complete mode="interactive" />);
+    const view = render(<A2uiBlock code={'surface("s")\nroot = Marquee("home")'} complete mode="interactive" />);
     await waitFor(() => expect(view.container.textContent).toContain("交互卡片无法显示"), { timeout: 5000 });
-    expect(view.container.textContent).not.toContain("Icon");
+    expect(view.container.textContent).not.toContain("Marquee");
     expect(view.container.querySelector(".a2ui-block-source")).toBeNull();
   });
 
@@ -211,5 +209,51 @@ calc = Calculator([{key: "p", label: "功率", value: 10, min: 0, max: 20, step:
     await waitFor(() => expect(view.container.querySelector(".a2ui-markdown")).not.toBeNull(), { timeout: 5000 });
     expect(view.container.textContent).not.toContain("\\n");
     expect(view.container.textContent).toContain("第二段");
+  });
+  it("renders every component of the catalog in one surface", async () => {
+    const { A2UI_ALLOWED_COMPONENTS } = await import("./a2ui-catalog");
+    const code = `surface("all")
+$/f = {name: "", ok: true, pick: ["a"], level: 40, day: "2026-12-06T00:00:00Z"}
+$/items = [{name: "甲"}, {name: "乙"}]
+root = Column([sum, row, list, tabs, modal, media, form, Divider(), extra])
+sum = Summary("**可以**", "说明", "success", ["v1"])
+row = Row([Card(Metric("速率", "1.2 Gbps", "+5%", "positive"), weight=1), Card(Column([Badge("在线", "success"), Progress("负载", 40), Icon("home"), Icon("radio-tower", "brand", 24), Icon({svgPath: "M2 2h20v20H2z"})]), weight=1), Divider("vertical")])
+list = List(_template($/items, item), "horizontal")
+item = Card(Text(formatString("\${name} #\${@index()}")))
+tabs = Tabs([{title: "表", child: "tb"}, {title: "图", child: "ch"}])
+tb = Table(["a", "b"], [["1", 2], ["3", 4], ["5", 6]], "注")
+ch = Chart("line", [{label: "1", v: 1}, {label: "2", v: 3}, {label: "3", v: 2}], "趋势", "%")
+modal = Modal(Button(Text("详情"), "borderless", Event("open")), Column([KeyValue([{label: "k", value: "v"}]), CodeBlock("ls", "bash"), Callout("注意", "warning")]))
+media = Column([Image("https://example.com/a.png", "图", "cover", "avatar"), Figure("/a/b.png", "图"), Video("https://youtu.be/abc"), Video("https://example.com/a.mp4"), AudioPlayer("https://example.com/a.mp3", "录音")])
+form = Column([TextField("名称", $/f/name, checks=[?required("必填")]), CheckBox("确认", $/f/ok), ChoicePicker("选项", "multipleSelection", [{label: "A", value: "a"}, {label: "B", value: "b"}], $/f/pick, "chips"), Slider("档位", 0, 100, $/f/level), DateTimeInput($/f/day, true, false, label="日期"), Button(Text(formatCurrency(12.5, "CNY")), "primary", openUrl("https://example.com"))])
+extra = Column([Timeline([{title: "一", status: "done"}]), Compare([{name: "A"}, {name: "B"}], "A"), Checklist([{title: "x"}]), Diagnosis([{cause: "c", likelihood: "high"}]), Highlights([{icon: "home", title: "a"}, {icon: "star", title: "b"}]), Calculator([{key: "x", label: "X", value: 2, min: 0, max: 4}], [{key: "y", label: "Y", formula: "x * 2", primary: true}], note="n"), Collapsible("更多", Text("隐藏")), Text(formatDate("2026-12-06T00:00:00Z", "yyyy-MM-dd")), Text(formatNumber(1234.5, 1, true)), Text(pluralize(2, one="item", other="items"))])`;
+    const used = new Set([...code.matchAll(/\b([A-Z][A-Za-z]+)\(/g)].map((match) => match[1]));
+    expect(A2UI_ALLOWED_COMPONENTS.filter((name) => !used.has(name))).toEqual([]);
+    const compiled = compileA2uiBlock(code, true);
+    expect(compiled).toMatchObject({ ok: true });
+    const view = render(<A2uiBlock code={code} complete mode="readonly" resolveImage={(src, kind) => (kind === "image" ? `/files${src}` : null)} />);
+    await waitFor(() => expect(view.container.querySelector(".a2ui-x-calc")).not.toBeNull(), { timeout: 5000 });
+    const root = view.container;
+    expect(root.querySelector(".a2ui-block-error")).toBeNull();
+    expect(root.querySelectorAll(".a2ui-x-icon svg").length).toBeGreaterThanOrEqual(3);
+    expect([...root.querySelectorAll(".a2ui-x-icon svg path")].some((path) => path.getAttribute("d") === "M2 2h20v20H2z")).toBe(true);
+    expect(root.querySelector<HTMLImageElement>(".a2ui-x-image")?.getAttribute("src")).toBe("https://example.com/a.png");
+    expect(root.querySelector<HTMLImageElement>(".a2ui-x-figure img")?.getAttribute("src")).toBe("/files/a/b.png");
+    expect(root.querySelector<HTMLAnchorElement>(".a2ui-x-media-link")?.getAttribute("href")).toBe("https://youtu.be/abc");
+    expect(root.querySelector("video")?.getAttribute("src")).toBe("https://example.com/a.mp4");
+    expect(root.querySelector("audio")?.getAttribute("src")).toBe("https://example.com/a.mp3");
+    expect(root.textContent).toContain("甲 #0");
+    expect(root.textContent).toContain("乙 #1");
+    expect(root.textContent).toContain("1,234.5");
+    expect(root.textContent).toContain("2026-12-06");
+    expect(root.textContent).toContain("items");
+  });
+
+  it("keeps a placeholder event (no context, no userMessage) inside the card", async () => {
+    const onFollowUp = vi.fn();
+    const view = render(<A2uiBlock code={'surface("p")\nroot = Button(Text("打开"), "primary", Event("click"))'} complete mode="interactive" onFollowUp={onFollowUp} />);
+    await waitFor(() => expect(view.container.querySelector("button")).not.toBeNull(), { timeout: 5000 });
+    await act(async () => view.container.querySelector("button")!.click());
+    expect(onFollowUp).not.toHaveBeenCalled();
   });
 });

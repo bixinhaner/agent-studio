@@ -37,17 +37,67 @@ export const PORTAL_CHART_TYPES = ["bar", "hbar", "line", "area", "pie", "donut"
 export const PORTAL_STEP_STATUSES = ["done", "current", "todo", "warning", "error"] as const;
 export const PORTAL_LIKELIHOODS = ["high", "medium", "low"] as const;
 
-/** Icon names `Highlights` accepts (lucide icons the renderer bundles). */
+/**
+ * Icon names the renderer draws (lucide icons it bundles), usable in `Icon`
+ * and `Highlights`. The A2UI basic catalog's Material names are accepted too
+ * (`MATERIAL_ICON_ALIASES`), so cards written for the standard catalog keep
+ * their icons.
+ */
 export const PORTAL_ICON_NAMES = [
-  "radio-tower", "wifi", "signal", "satellite", "server", "cpu", "hard-drive", "network", "router", "cable",
-  "zap", "battery", "gauge", "clock", "timer", "calendar", "shield", "shield-check", "lock", "key",
-  "users", "user", "building", "factory", "globe", "map", "map-pin", "smartphone", "laptop", "car",
-  "plane", "truck", "house", "heart", "stethoscope", "graduation-cap", "book", "lightbulb", "rocket", "trending-up",
-  "trending-down", "chart", "dollar", "coins", "piggy-bank", "landmark", "scale", "settings", "wrench", "bug",
-  "search", "file", "database", "cloud", "activity", "thermometer", "leaf", "brain", "bot", "eye",
-  "layers", "target", "flag", "alert", "check", "code", "terminal", "package", "cart", "message",
-  "phone", "video", "camera", "gamepad", "award", "handshake", "sparkles"
+  // network, devices, infrastructure
+  "radio-tower", "antenna", "wifi", "signal", "satellite", "bluetooth", "server", "cpu", "hard-drive", "network",
+  "router", "cable", "plug", "power", "zap", "battery", "monitor", "tv", "smartphone", "laptop",
+  "headphones", "mic", "camera", "video", "image", "music", "printer", "database", "cloud", "box",
+  "boxes", "package", "workflow", "git-branch", "code", "terminal", "bug", "settings", "cog", "wrench",
+  "ruler", "calculator", "gauge", "activity", "thermometer",
+  // time and place
+  "clock", "timer", "hourglass", "history", "calendar", "globe", "map", "map-pin", "house", "building",
+  "factory", "store", "landmark",
+  // people and communication
+  "user", "users", "circle-user", "headset", "message", "mail", "phone", "send", "share", "bell",
+  "bell-off", "handshake", "smile", "frown", "thumbs-up", "thumbs-down",
+  // business and money
+  "dollar", "coins", "wallet", "credit-card", "receipt", "percent", "piggy-bank", "cart", "tag", "gift",
+  "scale", "chart", "trending-up", "trending-down", "target", "flag", "award", "medal", "trophy",
+  // knowledge and safety
+  "book", "bookmark", "graduation-cap", "file", "folder", "clipboard", "paperclip", "lightbulb", "brain", "bot",
+  "sparkles", "eye", "eye-off", "search", "filter", "list", "grid", "layers", "shield", "shield-check",
+  "lock", "lock-open", "key",
+  // status and actions
+  "check", "circle-check", "circle-x", "x", "alert", "info", "help", "plus", "minus", "pencil",
+  "trash", "download", "upload", "refresh", "external-link", "link", "arrow-left", "arrow-right", "arrow-up", "arrow-down",
+  "menu", "more-vertical", "more-horizontal", "star", "star-half", "star-off", "heart", "heart-off",
+  // media controls
+  "play", "pause", "stop", "rewind", "fast-forward", "skip-back", "skip-forward", "volume", "volume-1", "volume-2", "volume-x",
+  // life, transport, nature
+  "car", "bus", "train", "plane", "ship", "bike", "truck", "rocket", "stethoscope", "coffee",
+  "utensils", "bed", "gamepad", "leaf", "sprout", "mountain", "waves", "sun", "moon", "cloud-rain",
+  "snowflake", "droplet", "wind", "flame", "umbrella"
 ] as const;
+
+/** The A2UI basic catalog's (Material) icon names and the icon each draws. */
+export const MATERIAL_ICON_ALIASES: Record<string, (typeof PORTAL_ICON_NAMES)[number]> = {
+  accountCircle: "circle-user", add: "plus", arrowBack: "arrow-left", arrowForward: "arrow-right", attachFile: "paperclip",
+  calendarToday: "calendar", call: "phone", camera: "camera", check: "check", close: "x", delete: "trash",
+  download: "download", edit: "pencil", event: "calendar", error: "circle-x", fastForward: "fast-forward",
+  favorite: "heart", favoriteOff: "heart-off", folder: "folder", help: "help", home: "house", info: "info",
+  locationOn: "map-pin", lock: "lock", lockOpen: "lock-open", mail: "mail", menu: "menu", moreVert: "more-vertical",
+  moreHoriz: "more-horizontal", notificationsOff: "bell-off", notifications: "bell", pause: "pause", payment: "credit-card",
+  person: "user", phone: "phone", photo: "image", play: "play", print: "printer", refresh: "refresh", rewind: "rewind",
+  search: "search", send: "send", settings: "settings", share: "share", shoppingCart: "cart", skipNext: "skip-forward",
+  skipPrevious: "skip-back", star: "star", starHalf: "star-half", starOff: "star-off", stop: "stop", upload: "upload",
+  visibility: "eye", visibilityOff: "eye-off", volumeDown: "volume-1", volumeMute: "volume", volumeOff: "volume-x",
+  volumeUp: "volume-2", warning: "alert"
+};
+
+/** Resolves an icon name (lucide or Material, any case) to a portal icon name, or null. */
+export function portalIconName(raw: unknown): (typeof PORTAL_ICON_NAMES)[number] | null {
+  if (typeof raw !== "string") return null;
+  const name = raw.trim();
+  if (MATERIAL_ICON_ALIASES[name]) return MATERIAL_ICON_ALIASES[name];
+  const kebab = name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/[_\s]+/g, "-").toLowerCase();
+  return (PORTAL_ICON_NAMES as readonly string[]).includes(kebab) ? (kebab as (typeof PORTAL_ICON_NAMES)[number]) : null;
+}
 
 export const PORTAL_A2UI_COMPONENTS = {
   Table: component(
@@ -187,7 +237,7 @@ export const PORTAL_A2UI_COMPONENTS = {
     "Highlights",
     {
       items: dynamicValue(
-        `2–9 parallel points shown as icon tiles: [{title, detail?, icon?, tone?}]. Use for key ideas, features, impacts or principles that are not a sequence. \`icon\` is one of: ${PORTAL_ICON_NAMES.join(", ")}.`
+        "2–9 parallel points shown as icon tiles: [{title, detail?, icon?, tone?}]. Use for key ideas, features, impacts or principles that are not a sequence. `icon` is any name from the Icon list."
       ),
       columns: { type: "integer", minimum: 1, maximum: 3, description: "Tiles per row on a wide screen: 1, 2 or 3; defaults to 2 (3 for short tiles).", default: 2 }
     },
@@ -196,8 +246,8 @@ export const PORTAL_A2UI_COMPONENTS = {
   Figure: component(
     "Figure",
     {
-      src: dynamicString("Path of an image from the knowledge base or this conversation's files, exactly as you would put it in a Markdown image. Web URLs are not shown."),
-      caption: dynamicString("Short caption saying what the image shows.")
+      src: dynamicString("An image: a path from the knowledge base or this conversation's files (exactly as in a Markdown image) or an https URL."),
+      caption: dynamicString("Short caption saying what the image shows; the user can click the image to enlarge it.")
     },
     ["src"]
   ),
@@ -215,6 +265,52 @@ export const PORTAL_A2UI_COMPONENTS = {
       sweep: dynamicValue("Optional chart of one output across one input's range: {input, output, from?, to?, points?}; from/to default to the input's min/max.")
     },
     ["inputs", "outputs"]
+  ),
+  Icon: component(
+    "Icon",
+    {
+      name: {
+        description: `The icon: one of ${PORTAL_ICON_NAMES.join(", ")} (A2UI's Material names such as accountCircle or locationOn work too); or {svgPath: "<24×24 SVG path data>"}; or a data binding.`,
+        oneOf: [
+          { type: "string" },
+          { type: "object", properties: { svgPath: { $ref: "common_types.json#/$defs/DynamicString" } }, required: ["svgPath"], additionalProperties: false },
+          { $ref: "common_types.json#/$defs/DataBinding" }
+        ]
+      },
+      tone: choice([...PORTAL_TONES, "inherit"], "Colour role; inherit (the default) takes the surrounding text colour.", "inherit"),
+      size: { type: "number", minimum: 12, maximum: 64, description: "Size in px; defaults to 18.", default: 18 }
+    },
+    ["name"]
+  ),
+  Image: component(
+    "Image",
+    {
+      url: dynamicString("The image: an https URL, or a path from the knowledge base or this conversation's files (as in a Markdown image)."),
+      description: dynamicString("Accessibility text for the image."),
+      fit: choice(["contain", "cover", "fill", "none", "scaleDown"], "How the image fills its box (CSS object-fit).", "cover"),
+      variant: choice(
+        ["icon", "avatar", "smallFeature", "mediumFeature", "largeFeature", "header"],
+        "icon 24 px; avatar a 40 px circle; smallFeature a 100 px thumbnail; mediumFeature (default) full width; largeFeature up to 400 px tall; header a 200 px banner.",
+        "mediumFeature"
+      )
+    },
+    ["url"]
+  ),
+  Video: component(
+    "Video",
+    {
+      url: dynamicString("A video file (https URL or knowledge-base / conversation path). A YouTube, Bilibili or other video page URL is shown as a link that opens in a new tab."),
+      posterUrl: dynamicString("Optional image shown before the video plays.")
+    },
+    ["url"]
+  ),
+  AudioPlayer: component(
+    "AudioPlayer",
+    {
+      url: dynamicString("An audio file (https URL or knowledge-base / conversation path)."),
+      description: dynamicString("Optional title or summary of the audio.")
+    },
+    ["url"]
   ),
   Collapsible: component(
     "Collapsible",

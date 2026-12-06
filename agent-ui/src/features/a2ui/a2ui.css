@@ -165,13 +165,14 @@
   --a2ui-x-card-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -20px rgb(0 0 0 / 0.7);
 }
 
-.a2ui-surface-host > a2ui-card,
-.a2ui-surface-host > * {
+/* The root may be any component; a Card at the top or anywhere outside
+ * another card is an outer card, a card inside a card is a tone block. */
+.a2ui-surface-host > a2ui-card {
   display: block;
 }
 
 /* Outer card */
-.a2ui-surface-host > a2ui-card > .a2ui-card {
+.a2ui-surface-host .a2ui-card:not(.a2ui-card .a2ui-card) {
   position: relative;
   margin: 0;
   padding: 18px 20px 20px;
@@ -185,7 +186,7 @@
   color: var(--portal-text-1, #111827);
 }
 
-.a2ui-surface-host > a2ui-card > .a2ui-card::before {
+.a2ui-surface-host .a2ui-card:not(.a2ui-card .a2ui-card)::before {
   position: absolute;
   inset: 0 0 auto;
   height: 2px;
@@ -315,7 +316,7 @@
 }
 
 /* Action row at the end of the card: a quiet footer. */
-.a2ui-surface-host > a2ui-card > .a2ui-card > a2ui-basic-column > a2ui-basic-row:last-child:has(> a2ui-basic-button) {
+.a2ui-surface-host .a2ui-card:not(.a2ui-card .a2ui-card) > a2ui-basic-column > a2ui-basic-row:last-child:has(> a2ui-basic-button) {
   margin-top: 2px;
   padding-top: 14px;
   border-top: 1px solid var(--portal-line-subtle, #f0f0f0);
@@ -556,7 +557,7 @@
   }
 }
 
-.a2ui-block:not([data-a2ui-streaming]) .a2ui-surface-host > a2ui-card > .a2ui-card {
+.a2ui-block:not([data-a2ui-streaming]) .a2ui-surface-host .a2ui-card:not(.a2ui-card .a2ui-card) {
   animation: a2ui-card-in 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -573,7 +574,7 @@
 }
 
 @media (max-width: 520px) {
-  .a2ui-surface-host > a2ui-card > .a2ui-card {
+  .a2ui-surface-host .a2ui-card:not(.a2ui-card .a2ui-card) {
     padding: 16px 14px 16px;
   }
 
@@ -581,11 +582,70 @@
     min-height: 44px;
   }
 
-  .a2ui-surface-host > a2ui-card > .a2ui-card > a2ui-basic-column > a2ui-basic-row:last-child:has(> a2ui-basic-button) > a2ui-basic-button {
+  .a2ui-surface-host .a2ui-card:not(.a2ui-card .a2ui-card) > a2ui-basic-column > a2ui-basic-row:last-child:has(> a2ui-basic-button) > a2ui-basic-button {
     flex: 1 1 auto;
   }
 
-  .a2ui-surface-host > a2ui-card > .a2ui-card > a2ui-basic-column > a2ui-basic-row:last-child:has(> a2ui-basic-button) .a2ui-button {
+  .a2ui-surface-host .a2ui-card:not(.a2ui-card .a2ui-card) > a2ui-basic-column > a2ui-basic-row:last-child:has(> a2ui-basic-button) .a2ui-button {
     width: 100%;
   }
+}
+
+/* An icon (or avatar) leading a row stays on the row's line; the text beside it wraps instead. */
+.a2ui-block a2ui-basic-row:has(> :is(a2ui-react-icon, a2ui-react-image):first-child) {
+  flex-wrap: nowrap;
+}
+
+.a2ui-block a2ui-basic-row:has(> :is(a2ui-react-icon, a2ui-react-image):first-child) > :not(:is(a2ui-react-icon, a2ui-react-image)) {
+  min-width: 0;
+}
+
+/* Cards side by side in a Row or a horizontal List split the width; on a phone they stack. */
+.a2ui-block a2ui-basic-row:has(> a2ui-card) {
+  align-items: stretch;
+}
+
+.a2ui-block a2ui-basic-row > a2ui-card {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 180px;
+}
+
+.a2ui-block a2ui-basic-row > a2ui-card > .a2ui-card {
+  flex: 1 1 auto;
+}
+
+.a2ui-block a2ui-list {
+  display: block;
+}
+
+.a2ui-block .a2ui-list-horizontal {
+  flex-wrap: wrap;
+  gap: var(--a2ui-row-gap);
+}
+
+.a2ui-block .a2ui-list-horizontal > [role="listitem"] {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 160px;
+}
+
+.a2ui-block .a2ui-list-horizontal > [role="listitem"] > a2ui-card,
+.a2ui-block .a2ui-list-horizontal > [role="listitem"] > a2ui-card > .a2ui-card {
+  flex: 1 1 auto;
+}
+
+/* Columns side by side in a Row share the width instead of each taking 100%. */
+.a2ui-block a2ui-basic-row > a2ui-basic-column {
+  flex: 1 1 0;
+  width: auto;
+  min-width: min(120px, 100%);
+}
+
+/* A Row that sets `justify` spans its column even when the column centres its
+ * children, so the justification has room to work; other rows follow the column. */
+.a2ui-block a2ui-basic-column > a2ui-basic-row[style*="justify-content"] {
+  align-self: stretch;
 }

@@ -283,13 +283,19 @@ export function AssistantMarkdownLink(props: {
  * A card `Figure` loads only what a Markdown image in the same reply could:
  * knowledge-base and conversation image files, never web URLs.
  */
+const A2UI_VIDEO_EXTENSIONS = new Set(["mp4", "webm", "mov", "m4v", "ogv"]);
+const A2UI_AUDIO_EXTENSIONS = new Set(["mp3", "wav", "m4a", "aac", "ogg", "oga", "flac", "opus"]);
+
 function useA2uiImageResolver() {
   const activeThreadId = useContext(ActiveThreadIdContext);
   const messagePart = useMessagePartText();
   return useCallback(
-    (src: string) => {
+    (src: string, kind: "image" | "video" | "audio") => {
       const previewPath = resolveAssistantMarkdownImagePreviewPath({ src, messageText: messagePart.text });
-      if (!previewPath || !IMAGE_FILE_EXTENSIONS.has(fileExtensionFromPreviewPath(previewPath))) return null;
+      if (!previewPath) return null;
+      const extension = fileExtensionFromPreviewPath(previewPath);
+      const allowed = kind === "image" ? IMAGE_FILE_EXTENSIONS : kind === "video" ? A2UI_VIDEO_EXTENSIONS : A2UI_AUDIO_EXTENSIONS;
+      if (!allowed.has(extension)) return null;
       return buildAssistantContentFileUrl(previewPath, activeThreadId);
     },
     [activeThreadId, messagePart.text]

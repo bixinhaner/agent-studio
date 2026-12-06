@@ -1,83 +1,17 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Activity,
   Award,
-  Battery,
-  Book,
-  Bot,
-  Brain,
-  Building2,
-  Cable,
   Calculator as CalculatorIcon,
-  Calendar,
-  Camera,
-  Car,
-  ChartLine,
   CircleAlert,
   CircleDashed,
-  Clock,
-  Cloud,
-  Code,
-  Coins,
-  Cpu,
-  Database,
-  DollarSign,
-  Eye,
-  Factory,
-  FileText,
-  Flag,
-  Gamepad2,
-  Gauge,
-  Globe,
-  GraduationCap,
-  Handshake,
-  HardDrive,
-  Heart,
-  House,
   ImageOff,
-  Key,
-  Landmark,
-  Laptop,
-  Layers,
-  Leaf,
-  Lock,
-  Map as MapIcon,
-  MapPin,
-  MessageSquare,
-  Network,
-  Package,
-  Phone,
-  PiggyBank,
-  Plane,
-  RadioTower,
-  Rocket,
+  ExternalLink,
+  Music,
+  Play,
+  VideoOff,
   RotateCcw,
-  Router,
-  Satellite,
-  Scale,
   Search,
-  Server,
-  Settings,
-  Shield,
-  ShieldCheck,
-  ShoppingCart,
-  Signal,
-  Smartphone,
-  Stethoscope,
-  Target,
-  Terminal,
-  Thermometer,
-  Timer,
-  TrendingDown,
-  TrendingUp,
-  Truck,
-  User,
-  Users,
-  Video,
-  Wifi,
   Wrench,
-  Zap,
-  Bug,
   ArrowDownRight,
   ArrowUpRight,
   ChartColumn,
@@ -100,7 +34,8 @@ import { createComponentImplementation, type ReactA2uiComponentProps } from "@a2
 import type { ComponentApi } from "@a2ui/web_core/catalog";
 import { portalComponentApis } from "./a2ui-catalog";
 import { buildCalculatorModel, evaluateCalculator, formatCalculatorValue } from "./a2ui-formula";
-import { A2uiImageResolverContext } from "./a2ui-image-context";
+import { A2uiImageResolverContext, resolveA2uiMediaUrl } from "./a2ui-image-context";
+import { PORTAL_ICONS, portalIcon } from "./a2ui-icons";
 import { fixEscapedLineBreaks } from "./a2ui-text";
 import { PORTAL_LIKELIHOODS, type PortalA2uiComponentName } from "./a2ui-portal-components";
 import "./a2ui-components.css";
@@ -1247,23 +1182,7 @@ function DiagnosisView({ props }: RendererProps) {
 
 // ---------------------------------------------------------------- Highlights
 
-const HIGHLIGHT_ICONS: Record<string, LucideIcon> = {
-  "radio-tower": RadioTower, wifi: Wifi, signal: Signal, satellite: Satellite, server: Server, cpu: Cpu,
-  "hard-drive": HardDrive, network: Network, router: Router, cable: Cable, zap: Zap, battery: Battery,
-  gauge: Gauge, clock: Clock, timer: Timer, calendar: Calendar, shield: Shield, "shield-check": ShieldCheck,
-  lock: Lock, key: Key, users: Users, user: User, building: Building2, factory: Factory, globe: Globe,
-  map: MapIcon, "map-pin": MapPin, smartphone: Smartphone, laptop: Laptop, car: Car, plane: Plane, truck: Truck,
-  house: House, heart: Heart, stethoscope: Stethoscope, "graduation-cap": GraduationCap, book: Book,
-  lightbulb: Lightbulb, rocket: Rocket, "trending-up": TrendingUp, "trending-down": TrendingDown, chart: ChartLine,
-  dollar: DollarSign, coins: Coins, "piggy-bank": PiggyBank, landmark: Landmark, scale: Scale, settings: Settings,
-  wrench: Wrench, bug: Bug, search: Search, file: FileText, database: Database, cloud: Cloud, activity: Activity,
-  thermometer: Thermometer, leaf: Leaf, brain: Brain, bot: Bot, eye: Eye, layers: Layers, target: Target,
-  flag: Flag, alert: TriangleAlert, check: CircleCheck, code: Code, terminal: Terminal, package: Package,
-  cart: ShoppingCart, message: MessageSquare, phone: Phone, video: Video, camera: Camera, gamepad: Gamepad2,
-  award: Award, handshake: Handshake, sparkles: Sparkles
-};
-
-export const HIGHLIGHT_ICON_NAMES = Object.keys(HIGHLIGHT_ICONS);
+export const HIGHLIGHT_ICON_NAMES = Object.keys(PORTAL_ICONS);
 
 function HighlightsView({ props }: RendererProps) {
   const items = list(props.items)
@@ -1276,7 +1195,7 @@ function HighlightsView({ props }: RendererProps) {
   return (
     <ul className="a2ui-x-highlights" style={{ ["--a2ui-highlight-columns" as string]: columns }}>
       {items.map((item, index) => {
-        const Icon = HIGHLIGHT_ICONS[text(item.icon).toLowerCase()] ?? Sparkles;
+        const Icon = portalIcon(item.icon) ?? Sparkles;
         const tone: Tone = oneOf(item.tone, TONES, "brand");
         return (
           <li key={index} className="a2ui-x-highlight" data-tone={tone} style={{ animationDelay: `${index * 55}ms` }}>
@@ -1306,7 +1225,7 @@ function FigureView({ props }: RendererProps) {
   const resolve = useContext(A2uiImageResolverContext);
   const src = text(props.src).trim();
   const caption = text(props.caption);
-  const url = useMemo(() => (src && resolve ? resolve(src) : null), [resolve, src]);
+  const url = useMemo(() => resolveA2uiMediaUrl(src, "image", resolve), [resolve, src]);
   const [failed, setFailed] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const showImage = Boolean(url) && !failed;
@@ -1314,12 +1233,12 @@ function FigureView({ props }: RendererProps) {
     <figure className="a2ui-x-figure" data-zoomed={zoomed || undefined}>
       {showImage ? (
         <button type="button" className="a2ui-x-figure-frame" aria-label={zoomed ? "收起图片" : "放大图片"} onClick={() => setZoomed((current) => !current)}>
-          <img src={url!} alt={caption} loading="lazy" onError={() => setFailed(true)} />
+          <img src={url!} alt={caption} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
         </button>
       ) : (
         <div className="a2ui-x-figure-missing">
           <ImageOff size={18} aria-hidden="true" />
-          <span>{resolve ? "图片无法显示" : "图片在对话中显示"}</span>
+          <span>{resolve || /^https?:/i.test(src) ? "图片无法显示" : "图片在对话中显示"}</span>
         </div>
       )}
       {caption ? (
@@ -1328,6 +1247,132 @@ function FigureView({ props }: RendererProps) {
         </figcaption>
       ) : null}
     </figure>
+  );
+}
+
+// ---------------------------------------------------------------- Icon and media
+// Same properties as the A2UI basic Icon / Image / Video / AudioPlayer; drawn
+// with bundled icons and able to show knowledge-base and conversation files.
+
+const ICON_TONES = [...TONES, "inherit"] as const;
+
+function IconView({ props }: RendererProps) {
+  const name = props.name;
+  const size = Math.max(12, Math.min(64, toNumber(props.size) ?? 18));
+  const tone = oneOf(props.tone, ICON_TONES, "inherit");
+  const svgPath = name && typeof name === "object" ? text((name as AnyProps).svgPath) : "";
+  if (svgPath) {
+    return (
+      <span className="a2ui-x-icon" data-tone={tone} aria-hidden="true">
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+          <path d={svgPath} />
+        </svg>
+      </span>
+    );
+  }
+  const Icon = portalIcon(name) ?? CircleDashed;
+  return (
+    <span className="a2ui-x-icon" data-tone={tone} aria-hidden="true">
+      <Icon size={size} strokeWidth={2} />
+    </span>
+  );
+}
+
+const IMAGE_VARIANTS = ["icon", "avatar", "smallFeature", "mediumFeature", "largeFeature", "header"] as const;
+const IMAGE_FITS: Record<string, string> = { contain: "contain", cover: "cover", fill: "fill", none: "none", scaleDown: "scale-down" };
+
+function ImageView({ props }: RendererProps) {
+  const resolve = useContext(A2uiImageResolverContext);
+  const url = useMemo(() => resolveA2uiMediaUrl(props.url, "image", resolve), [props.url, resolve]);
+  const [failed, setFailed] = useState(false);
+  const variant = oneOf(props.variant, IMAGE_VARIANTS, "mediumFeature");
+  const alt = text(props.description);
+  if (!url || failed) {
+    if (variant === "icon" || variant === "avatar") return <span className="a2ui-x-image-missing" data-variant={variant} aria-label={alt || undefined} />;
+    return (
+      <div className="a2ui-x-figure-missing" data-variant={variant}>
+        <ImageOff size={18} aria-hidden="true" />
+        <span>{alt || "图片无法显示"}</span>
+      </div>
+    );
+  }
+  return (
+    <img
+      className="a2ui-x-image"
+      data-variant={variant}
+      src={url}
+      alt={alt}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      style={{ objectFit: (IMAGE_FITS[text(props.fit)] ?? "cover") as never }}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+const VIDEO_PAGE_HOSTS = /(^|\.)(youtube\.com|youtu\.be|bilibili\.com|b23\.tv|vimeo\.com|v\.qq\.com|youku\.com|ixigua\.com|douyin\.com)$/i;
+
+function videoPageHost(url: string): string | null {
+  try {
+    const host = new URL(url).hostname;
+    return VIDEO_PAGE_HOSTS.test(host) ? host.replace(/^www\./, "") : null;
+  } catch {
+    return null;
+  }
+}
+
+function VideoView({ props }: RendererProps) {
+  const resolve = useContext(A2uiImageResolverContext);
+  const url = useMemo(() => resolveA2uiMediaUrl(props.url, "video", resolve), [props.url, resolve]);
+  const poster = useMemo(() => resolveA2uiMediaUrl(props.posterUrl, "image", resolve), [props.posterUrl, resolve]);
+  const [failed, setFailed] = useState(false);
+  const pageHost = url ? videoPageHost(url) : null;
+  if (url && pageHost) {
+    return (
+      <a className="a2ui-x-media-link" href={url} target="_blank" rel="noopener noreferrer">
+        <span className="a2ui-x-media-link-icon" aria-hidden="true">
+          <Play size={18} />
+        </span>
+        <span className="a2ui-x-media-link-body">
+          <span className="a2ui-x-media-link-title">在新窗口播放视频</span>
+          <span className="a2ui-x-media-link-host">{pageHost}</span>
+        </span>
+        <ExternalLink size={14} aria-hidden="true" />
+      </a>
+    );
+  }
+  if (!url || failed) {
+    return (
+      <div className="a2ui-x-figure-missing">
+        <VideoOff size={18} aria-hidden="true" />
+        <span>视频无法播放</span>
+      </div>
+    );
+  }
+  return <video className="a2ui-x-video" src={url} poster={poster ?? undefined} controls preload="metadata" playsInline onError={() => setFailed(true)} />;
+}
+
+function AudioPlayerView({ props }: RendererProps) {
+  const resolve = useContext(A2uiImageResolverContext);
+  const url = useMemo(() => resolveA2uiMediaUrl(props.url, "audio", resolve), [props.url, resolve]);
+  const [failed, setFailed] = useState(false);
+  const description = text(props.description);
+  return (
+    <div className="a2ui-x-audio">
+      {description ? (
+        <div className="a2ui-x-audio-title">
+          <Music size={15} aria-hidden="true" />
+          <InlineMarkdown value={description} />
+        </div>
+      ) : null}
+      {url && !failed ? (
+        <audio src={url} controls preload="metadata" onError={() => setFailed(true)} />
+      ) : (
+        <div className="a2ui-x-figure-missing">
+          <span>音频无法播放</span>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1527,7 +1572,11 @@ const RENDERERS: Record<PortalA2uiComponentName, (props: RendererProps) => React
   Diagnosis: DiagnosisView,
   Highlights: HighlightsView,
   Figure: FigureView,
-  Calculator: CalculatorView
+  Calculator: CalculatorView,
+  Icon: IconView,
+  Image: ImageView,
+  Video: VideoView,
+  AudioPlayer: AudioPlayerView
 };
 
 let cachedImplementations: ComponentApi[] | undefined;
