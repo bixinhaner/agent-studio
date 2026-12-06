@@ -1,0 +1,111 @@
+import { Component, Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
+import type { ActionPayload } from "@a2ui/web_core";
+import "./a2ui.css";
+
+const A2uiSurfaceView = lazy(() => import("./A2uiSurfaceView"));
+
+export type A2uiFollowUp = { prompt: string; action: ActionPayload };
+
+/** Text drafted into the composer when a card action fires. */
+export function a2uiActionPrompt(action: Pick<ActionPayload, "name" | "userMessage" | "context">): string {
+  const userMessage = typeof action.userMessage === "string" ? action.userMessage.trim() : "";
+  if (userMessage) return userMessage;
+  const entries = Object.entries(action.context ?? {}).filter(([, value]) => value !== undefined && value !== null && value !== "");
+  if (!entries.length) return action.name;
+  const details = entries
+    .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
+    .join("；");
+  return `${action.name}（${details}）`;
+}
+
+class A2uiLoadBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function A2uiSource(props: { code: string; summary: string }) {
+  return (
+    <details className="a2ui-block-source">
+      <summary>{props.summary}</summary>
+      <pre>{props.code}</pre>
+    </details>
+  );
+}
+
+/**
+ * An A2UI card inside an assistant reply.
+ *
+ * - `interactive` (portal chat): an action drafts its follow-up into the
+ *   composer through `onFollowUp`; nothing is ever sent automatically.
+ * - `readonly` (admin conversation record, public share): the card renders the
+ *   same way, inputs stay local and actions only show a notice.
+ */
+export function A2uiBlock(props: {
+  code: string;
+  complete: boolean;
+  mode: "interactive" | "readonly";
+  onFollowUp?: (followUp: A2uiFollowUp) => void;
+  notice?: string;
+  showErrorDetail?: boolean;
+}) {
+  const { code, complete, mode, onFollowUp, showErrorDetail } = props;
+  const [error, setError] = useState("");
+  const [localNotice, setLocalNotice] = useState("");
+  const notice = props.notice || localNotice;
+
+  useEffect(() => {
+    if (!localNotice) return;
+    const timer = window.setTimeout(() => setLocalNotice(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [localNotice]);
+
+  const handleAction = useCallback(
+    (action: ActionPayload) => {
+      if (mode === "readonly" || !onFollowUp) {
+        setLocalNotice("记录视图中不会发送卡片操作");
+        return;
+      }
+      onFollowUp({ prompt: a2uiActionPrompt(action), action });
+    },
+    [mode, onFollowUp]
+  );
+
+  const handleStateChange = useCallback((state: { status: string; error?: string }) => {
+    setError(state.status === "error" ? state.error ?? "A2UI 界面无法显示" : "");
+  }, []);
+
+  // Portal readers get the next step; the admin record also gets the compiler
+  // error and the card source for troubleshooting.
+  const failed = showErrorDetail ? (
+    <div className="a2ui-block-error" role="note">
+      <span>交互卡片无法显示</span>
+      {error ? <span className="a2ui-block-error-detail">{error}</span> : null}
+      <A2uiSource code={code} summary="查看卡片源内容" />
+    </div>
+  ) : (
+    <div className="a2ui-block-error" role="note">
+      <span>交互卡片无法显示，可以让助手改用文字说明。</span>
+    </div>
+  );
+
+  return (
+    <div className="a2ui-block" data-a2ui-mode={mode}>
+      <A2uiLoadBoundary fallback={failed}>
+        <Suspense fallback={<div className="a2ui-block-state">界面加载中…</div>}>
+          <A2uiSurfaceView code={code} complete={complete} onAction={handleAction} onStateChange={handleStateChange} />
+        </Suspense>
+      </A2uiLoadBoundary>
+      {error ? failed : null}
+      {notice ? (
+        <div className="a2ui-block-notice" role="status">
+          {notice}
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 import { apiBase } from "../../lib/api";
+import { expandA2uiBlocks } from "../a2ui/a2ui-markdown";
 import { expandAssistantControlDirectives } from "../markdown/control-directives";
 import { projectCodexFileCitations } from "../markdown/file-citations";
 import { normalizeLatexDelimiters } from "../markdown/latex-delimiters";
@@ -70,7 +71,8 @@ export function normalizeMarkdownAssetTarget(value: string): string {
 }
 
 export function preprocessAssistantMarkdown(text: string): string {
-  const fileCitations = projectCodexFileCitations(text, "en");
+  // A2UI blocks become ~~~a2ui fences first, so later rewrites leave their code alone.
+  const fileCitations = projectCodexFileCitations(expandA2uiBlocks(text), "en");
   return normalizeLatexDelimiters(
     expandAssistantControlDirectives(fileCitations.markdown).replace(
       RAW_KNOWLEDGE_SET_MARKDOWN_DESTINATION_PATTERN,

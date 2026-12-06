@@ -25,6 +25,8 @@ export function plainTextPreview(value: string | null | undefined, maxLength = 1
     // Assistant control directives (e.g. inline visualizations) are not prose.
     // Previews may already be whitespace-collapsed or truncated mid-directive.
     .replace(/::codex-inline-vis(?:\{[^}\n]*\}?)?/g, " ")
+    // A2UI cards (possibly truncated before the closing tag) are UI, not prose.
+    .replace(/<a2ui>[\s\S]*?(<\/a2ui>|$)/g, " ")
     .replace(/```[\s\S]*?(```|$)/g, " ")
     .replace(/`([^`]*)`/g, "$1")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")

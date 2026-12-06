@@ -92,6 +92,16 @@ test("repository-managed Codex plugins, including SKILL.md, deploy with an admin
   );
 });
 
+test("release-bundled runtime skills, including SKILL.md, deploy a new chat release", () => {
+  assert.deepEqual(
+    classifyChanges([
+      "agent-api/runtime-skills/a2ui/SKILL.md",
+      "agent-api/runtime-skills/a2ui/scripts/validate-a2ui.mjs"
+    ]).targets,
+    { frontend: false, admin: false, chat: true, caddy: false }
+  );
+});
+
 test("each target diffs from its own deployed commit so deferred restarts catch up", () => {
   const repo = mkdtempSync(path.join(tmpdir(), "deploy-scope-"));
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();

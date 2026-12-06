@@ -21,6 +21,9 @@ const RULES = [
     targets: ["admin"],
     reason: "repository-managed Codex plugins"
   },
+  // Skills the portal hint points into the active chat release (SKILL.md included): a change
+  // needs a new chat release; checked before `.md` docs.
+  { pattern: /^agent-api\/runtime-skills\//, targets: ["chat"], reason: "release-bundled runtime skills" },
   // Documentation, CI, local tooling and desktop packages never run on the server.
   { pattern: /(^|\/)[^/]+\.md$/, targets: NONE, reason: "documentation" },
   { pattern: /^(docs|deliverables|tmp|temp|\.github|packages)\//, targets: NONE, reason: "non-server files" },

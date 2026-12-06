@@ -11,6 +11,8 @@ import {
 } from "../markdown/markdown-rendering";
 import { InlineVisualization, resolveInlineVisualizationFile } from "../inline-visualization/InlineVisualization";
 import { type InlineVisualizationFollowUp } from "../inline-visualization/InlineVisualizationFrame";
+import { A2uiBlock } from "../a2ui/A2uiBlock";
+import { A2UI_FENCE_LANGUAGE, A2UI_PENDING_FENCE_LANGUAGE } from "../a2ui/a2ui-markdown";
 import { codexFileCitationPreviewPath, parseCodexFileCitationHref } from "../markdown/file-citations";
 import { usePortalI18n } from "./i18n";
 import { classifyAssistantLinkHref } from "./assistant-link-behavior";
@@ -31,26 +33,26 @@ import {
   workspaceFilePreviewOptions
 } from "./portal-contexts";
 
-export function PortalInlineVisualization(props: { filePath: string; label: ReactNode }) {
-  const { filePath, label } = props;
-  const activeThreadId = useContext(ActiveThreadIdContext);
+/**
+ * Follow-ups from in-reply visuals and A2UI cards are drafted into the
+ * composer, never sent: the user reviews and edits the prompt before sending.
+ */
+function useComposerFollowUpDraft() {
   const aui = useAui();
-  const [followUpNotice, setFollowUpNotice] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    if (!followUpNotice) return;
-    const timer = window.setTimeout(() => setFollowUpNotice(""), 6000);
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 6000);
     return () => window.clearTimeout(timer);
-  }, [followUpNotice]);
+  }, [notice]);
 
-  // Follow-ups from the visual are drafted into the composer, never sent: the
-  // user reviews and edits the prompt before deciding to send it.
-  const fillComposer = useCallback(
-    ({ prompt }: InlineVisualizationFollowUp) => {
+  const draft = useCallback(
+    ({ prompt }: { prompt: string }) => {
       const composer = aui.composer();
       const current = composer.getState().text.trim();
       composer.setText(current ? `${current}\n\n${prompt}` : prompt);
-      setFollowUpNotice("已填入输入框，确认后再发送");
+      setNotice("已填入输入框，确认后再发送");
       window.requestAnimationFrame(() => {
         document
           .querySelector<HTMLElement>(".portal-composer-input-row [contenteditable='true'], .portal-composer-input-row textarea")
@@ -59,6 +61,14 @@ export function PortalInlineVisualization(props: { filePath: string; label: Reac
     },
     [aui]
   );
+  return { draft, notice };
+}
+
+export function PortalInlineVisualization(props: { filePath: string; label: ReactNode }) {
+  const { filePath, label } = props;
+  const activeThreadId = useContext(ActiveThreadIdContext);
+  const { draft, notice: followUpNotice } = useComposerFollowUpDraft();
+  const fillComposer = useCallback((followUp: InlineVisualizationFollowUp) => draft(followUp), [draft]);
 
   const contentPath =
     activeThreadId && filePath
@@ -265,12 +275,33 @@ export function AssistantMarkdownLink(props: {
   );
 }
 
+function PortalA2uiBlock(props: { code: string; complete: boolean }) {
+  const { draft, notice } = useComposerFollowUpDraft();
+  return <A2uiBlock code={props.code} complete={props.complete} mode="interactive" onFollowUp={draft} notice={notice} />;
+}
+
+function EmptyA2uiCodeHeader() {
+  return null;
+}
+
+const PORTAL_COMPONENTS_BY_LANGUAGE = {
+  ...MARKDOWN_COMPONENTS_BY_LANGUAGE,
+  [A2UI_FENCE_LANGUAGE]: {
+    CodeHeader: EmptyA2uiCodeHeader,
+    SyntaxHighlighter: (props: { code: string }) => <PortalA2uiBlock code={props.code} complete />
+  },
+  [A2UI_PENDING_FENCE_LANGUAGE]: {
+    CodeHeader: EmptyA2uiCodeHeader,
+    SyntaxHighlighter: (props: { code: string }) => <PortalA2uiBlock code={props.code} complete={false} />
+  }
+};
+
 export const AssistantMarkdownText = makeMarkdownText({
   smooth: false,
   preprocess: preprocessAssistantMarkdown,
   rehypePlugins: MARKDOWN_REHYPE_PLUGINS,
   remarkPlugins: MARKDOWN_REMARK_PLUGINS,
-  componentsByLanguage: MARKDOWN_COMPONENTS_BY_LANGUAGE,
+  componentsByLanguage: PORTAL_COMPONENTS_BY_LANGUAGE,
   components: {
     table: MarkdownTable as any,
     a: AssistantMarkdownLink as any,

@@ -1,0 +1,126 @@
+/*
+ * A2UI cards inside assistant replies (portal chat, admin conversation record,
+ * public share). The A2UI basic catalog reads --a2ui-* variables; they are
+ * mapped onto the portal surface tokens and runtime brand colour here, with
+ * fallbacks for pages that do not load the portal tokens.
+ */
+/*
+ * The basic catalog adopts a default theme with `:where(:root) { color-scheme:
+ * light dark }`. Without this rule a light-mode page on a dark-mode OS would
+ * switch native controls and scrollbars app-wide once the first card loads;
+ * dark mode keeps its own `color-scheme: dark` rules.
+ */
+:root:not([data-portal-theme="dark"]):not([data-portal-theme-boot="dark"]) {
+  color-scheme: light;
+}
+
+/*
+ * Derived colours are redeclared here: the default theme computes them at
+ * :root, where they would still resolve from its blue primary colour.
+ */
+.a2ui-block {
+  --a2ui-color-primary: var(--brand-primary, #ff4614);
+  --a2ui-color-primary-light: color-mix(in oklab, var(--a2ui-color-primary) 85%, white);
+  --a2ui-color-primary-dark: color-mix(in oklab, var(--a2ui-color-primary) 85%, black);
+  --a2ui-color-primary-hover: light-dark(var(--a2ui-color-primary-dark), var(--a2ui-color-primary-light));
+  --a2ui-color-on-primary: #fff;
+  --a2ui-color-secondary-light: color-mix(in oklab, var(--a2ui-color-secondary) 85%, white);
+  --a2ui-color-secondary-dark: color-mix(in oklab, var(--a2ui-color-secondary) 95%, black);
+  --a2ui-color-secondary-hover: light-dark(var(--a2ui-color-secondary-dark), var(--a2ui-color-secondary-light));
+  --a2ui-color-background: var(--portal-surface-0, #f7f9fa);
+  --a2ui-color-on-background: var(--portal-text-1, #111827);
+  --a2ui-color-surface: var(--portal-surface-1, #fff);
+  --a2ui-color-on-surface: var(--portal-text-1, #111827);
+  --a2ui-color-secondary: var(--portal-surface-3, #eff0f2);
+  --a2ui-color-on-secondary: var(--portal-text-1, #111827);
+  --a2ui-color-border: var(--portal-line, #e5e7eb);
+  --a2ui-color-input: var(--portal-surface-1, #fff);
+  --a2ui-color-on-input: var(--portal-text-1, #111827);
+  --a2ui-border-radius: 8px;
+  --a2ui-font-size: 14px;
+  --a2ui-font-family: inherit;
+  --a2ui-font-family-title: inherit;
+  color-scheme: light;
+  display: block;
+  width: min(100%, 760px);
+  margin: 12px 0;
+  color: var(--portal-text-1, #111827);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+:root[data-portal-theme="dark"] .a2ui-block {
+  color-scheme: dark;
+  --a2ui-color-on-primary: #fff;
+}
+
+.a2ui-surface-host {
+  display: block;
+}
+
+.a2ui-surface-host .a2ui-markdown p {
+  margin: 0;
+}
+
+.a2ui-surface-host .a2ui-markdown p + p {
+  margin-top: 6px;
+}
+
+.a2ui-surface-host .a2ui-markdown :is(h1, h2, h3, h4) {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.a2ui-surface-host .a2ui-markdown :is(ul, ol) {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.a2ui-block-state {
+  padding: 14px 12px;
+  border: 1px dashed var(--portal-line, #e5e7eb);
+  border-radius: 8px;
+  color: var(--portal-text-2, #6b7280);
+  font-size: 13px;
+}
+
+.a2ui-block-error {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--portal-line, #e5e7eb);
+  border-radius: 8px;
+  color: var(--portal-text-2, #6b7280);
+  font-size: 13px;
+}
+
+.a2ui-block-error-detail {
+  color: #b42318;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.a2ui-block-source summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.a2ui-block-source pre {
+  max-height: 260px;
+  margin: 6px 0 0;
+  padding: 8px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--portal-surface-2, #f7f7f8);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.a2ui-block-notice {
+  margin-top: 6px;
+  color: var(--portal-text-2, #6b7280);
+  font-size: 12px;
+}

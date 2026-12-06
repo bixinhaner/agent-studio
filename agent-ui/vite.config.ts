@@ -89,10 +89,46 @@ function assetRetentionDays(): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 30;
 }
 
+/**
+ * @a2ui/agent ships Node helpers (catalog files, skill export) next to the
+ * compiler the portal uses. Give its `fs`/`path` imports an inert browser stub
+ * instead of Vite's warning-emitting external; the browser never calls them.
+ * Build only: Vitest runs those helpers in the skill drift test.
+ */
+function a2uiNodeBuiltinsStubPlugin(): Plugin {
+  const stubId = "\0a2ui-node-builtins-stub";
+  return {
+    name: "agent-studio-a2ui-node-builtins-stub",
+    enforce: "pre",
+    apply: "build",
+    resolveId(source, importer) {
+      if ((source === "fs" || source === "path") && importer && /[\\/]@a2ui[\\/]agent[\\/]/.test(importer)) return stubId;
+      return null;
+    },
+    load(id) {
+      if (id !== stubId) return null;
+      return [
+        "const unavailable = () => { throw new Error('Node file APIs are not available in the browser'); };",
+        "export const readFileSync = unavailable, existsSync = () => false, realpathSync = unavailable, mkdirSync = unavailable,",
+        "  writeFileSync = unavailable, rmSync = unavailable, dirname = unavailable, join = unavailable, resolve = unavailable;",
+        "export const sep = '/';",
+        "export const posix = { sep: '/', basename: unavailable, normalize: unavailable, isAbsolute: () => false };",
+        "export const win32 = posix;",
+        "export default { readFileSync, existsSync, realpathSync, mkdirSync, writeFileSync, rmSync, dirname, join, resolve, sep, posix, win32 };"
+      ].join("\n");
+    }
+  };
+}
+
 const buildVersionInfo = createBuildVersionInfo();
 
 export default defineConfig({
-  plugins: [react(), buildVersionPlugin(buildVersionInfo), pruneOldAssetsPlugin(assetRetentionDays())],
+  plugins: [
+    react(),
+    a2uiNodeBuiltinsStubPlugin(),
+    buildVersionPlugin(buildVersionInfo),
+    pruneOldAssetsPlugin(assetRetentionDays())
+  ],
   define: {
     __AGENT_STUDIO_BUILD_ID__: JSON.stringify(buildVersionInfo.buildId)
   },

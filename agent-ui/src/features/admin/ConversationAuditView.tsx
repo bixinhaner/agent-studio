@@ -51,6 +51,8 @@ import {
   MarkdownTable
 } from "../markdown/markdown-rendering";
 import { expandAssistantControlDirectives, stripAssistantControlDirectives } from "../markdown/control-directives";
+import { A2uiBlock } from "../a2ui/A2uiBlock";
+import { expandA2uiBlocks, extractA2uiCodeFromPreChildren } from "../a2ui/a2ui-markdown";
 import { InlineVisualization, resolveInlineVisualizationFile } from "../inline-visualization/InlineVisualization";
 import { parseCodexFileCitationHref, projectCodexFileCitations } from "../markdown/file-citations";
 import { normalizeLatexDelimiters } from "../markdown/latex-delimiters";
@@ -708,7 +710,7 @@ function adminThreadFileContentUrl(
 }
 
 function preprocessConversationAuditMarkdown(text: string, options: { inlineVisualizations: boolean }): string {
-  const fileCitations = projectCodexFileCitations(text, "zh");
+  const fileCitations = projectCodexFileCitations(expandA2uiBlocks(text), "zh");
   // Visualizations need a thread to load from; elsewhere drop the directive line.
   const withDirectives = options.inlineVisualizations
     ? expandAssistantControlDirectives(fileCitations.markdown)
@@ -1113,6 +1115,8 @@ export function ConversationAuditMarkdown(props: {
         urlTransform={conversationAuditMarkdownUrlTransform}
         components={{
           pre: ({ children, ...rest }) => {
+            const a2ui = extractA2uiCodeFromPreChildren(children);
+            if (a2ui) return <A2uiBlock code={a2ui.code} complete={a2ui.complete} mode="readonly" showErrorDetail />;
             const mermaidCode = extractMermaidCodeFromPreChildren(children);
             if (mermaidCode) return <MarkdownMermaidBlock code={mermaidCode} />;
             return <pre {...rest}>{children}</pre>;

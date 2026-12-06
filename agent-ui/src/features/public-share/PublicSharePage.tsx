@@ -14,6 +14,8 @@ import {
   MarkdownTable
 } from "../markdown/markdown-rendering";
 import { stripAssistantControlDirectives } from "../markdown/control-directives";
+import { A2uiBlock } from "../a2ui/A2uiBlock";
+import { expandA2uiBlocks, extractA2uiCodeFromPreChildren } from "../a2ui/a2ui-markdown";
 import { parseCodexFileCitationHref, projectCodexFileCitations } from "../markdown/file-citations";
 import { normalizeLatexDelimiters } from "../markdown/latex-delimiters";
 import { fetchPublicThreadShare, PublicShareAccessError } from "./api";
@@ -69,7 +71,7 @@ function publicShareImageUrl(token: string, imagePath: string): string {
 }
 
 function preprocessPublicShareMarkdown(text: string, token: string): string {
-  const fileCitations = projectCodexFileCitations(text, "en");
+  const fileCitations = projectCodexFileCitations(expandA2uiBlocks(text), "en");
   const resolvedText = token.trim()
     ? fileCitations.markdown.replace(RAW_KNOWLEDGE_SET_IMAGE_DESTINATION_PATTERN, (_match, prefix, destination, suffix) => {
         return `${prefix}<${publicShareImageUrl(token, destination)}>${suffix}`;
@@ -216,6 +218,8 @@ function PublicShareMarkdown(props: { text: string; token: string; className?: s
               <code className="aui-md-inline-code" {...rest} />
             ),
           pre: ({ className, children, ...rest }) => {
+            const a2ui = extractA2uiCodeFromPreChildren(children);
+            if (a2ui) return <A2uiBlock code={a2ui.code} complete={a2ui.complete} mode="readonly" />;
             const mermaidCode = extractMermaidCodeFromPreChildren(children);
             if (mermaidCode) return <MarkdownMermaidBlock code={mermaidCode} />;
             return <pre className={className ? `aui-md-pre ${className}` : "aui-md-pre"} {...rest}>{children}</pre>;

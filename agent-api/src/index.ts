@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
+import { portalA2uiRuntimeHints } from "./a2ui/portal-a2ui.js";
 import { registerCommonApiRoutes } from "./app-routes.js";
 import { createOrgTeamService } from "./org-team/service.js";
 import { createPrismaOrgTeamStore } from "./org-team/store.js";
@@ -4174,10 +4175,14 @@ function skillActivationPromptsFromRunConfig(codexRunConfig?: Record<string, unk
   return prompts;
 }
 
-function withSkillActivationPrompts(message: string, codexRunConfig?: Record<string, unknown>): string {
+function withSkillActivationPrompts(
+  message: string,
+  codexRunConfig?: Record<string, unknown>,
+  turnHints: string[] = []
+): string {
   const prompts = skillActivationPromptsFromRunConfig(codexRunConfig);
   const runtimeHints = runtimeHintsFromRunConfig(codexRunConfig);
-  const internalPrompts = [ARTIFACT_PUBLICATION_HINT, ...runtimeHints, ...prompts];
+  const internalPrompts = [ARTIFACT_PUBLICATION_HINT, ...runtimeHints, ...turnHints, ...prompts];
   if (internalPrompts.length === 0) return message;
   const hiddenPromptBlock = [
     "Runtime context for this request, added by Agent Studio. It is not written by the user, and it is not shown, quoted or explained to the user:",
@@ -15237,8 +15242,10 @@ app.post("/api/chat/stream", async (req: Request, res: Response) => {
     const instructionReadObserver = new CodexInstructionReadObserver({ selectedSkills: turnSkillInputs });
     // The memory chip marks only turns where Codex really looked something up in its memory.
     const memoryReadObserver = new CodexMemoryReadObserver({ codexHome: codexHomeFromRunConfig(currentSession.codexRunConfig) });
+    // Per-turn only (not in the run config), so the A2UI pilot never changes runtime fingerprints.
+    const portalTurnHints = portalA2uiRuntimeHints(currentUser);
     const baseRuntimeMessage = withExplicitSkillMentions(
-      withSkillActivationPrompts(input.message, turnRunConfig),
+      withSkillActivationPrompts(input.message, turnRunConfig, portalTurnHints),
       turnSkills
     );
     const portalBrand = await timing.time("chat_stream.resolve_public_brand", () =>
@@ -15264,6 +15271,7 @@ app.post("/api/chat/stream", async (req: Request, res: Response) => {
       inputLength: input.message.length,
       runtimePromptLength: runtimeMessage.length,
       skillActivationPromptApplied: runtimeMessage !== input.message,
+      a2uiRendererAnnounced: portalTurnHints.length > 0,
       selectedSkillCount: turnSkills.length,
       explicitSkillInputCount: turnSkillInputs.length
     });
