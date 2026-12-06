@@ -4,7 +4,9 @@ import remarkGfm from "remark-gfm";
 import { A2uiSurface, MarkdownComponentContext, type MarkdownComponentProps } from "@a2ui/react";
 import { MessageProcessor, type ActionPayload } from "@a2ui/web_core";
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
+import { derivePortalCatalog } from "./a2ui-catalog";
 import { compileA2uiBlock } from "./a2ui-compiler";
+import { portalComponentImplementations } from "./a2ui-portal-renderers";
 
 export type A2uiActionHandler = (action: ActionPayload) => void;
 
@@ -14,6 +16,17 @@ function A2uiMarkdown({ markdown }: MarkdownComponentProps) {
       <ReactMarkdown remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown>
     </span>
   );
+}
+
+let renderCatalogs: unknown[] | undefined;
+
+/**
+ * The portal catalog with React renderers for agent-studio's components, and
+ * the basic catalog for cards written before the portal catalog existed.
+ */
+function a2uiRenderCatalogs(): unknown[] {
+  if (!renderCatalogs) renderCatalogs = [derivePortalCatalog(portalComponentImplementations()), basicCatalog];
+  return renderCatalogs;
 }
 
 type SurfaceState =
@@ -44,7 +57,7 @@ export default function A2uiSurfaceView(props: {
       return { status: "error", error: compiled.error };
     }
     try {
-      const processor = new MessageProcessor([basicCatalog] as never[], (action) => {
+      const processor = new MessageProcessor(a2uiRenderCatalogs() as never[], (action) => {
         onActionRef.current?.(action);
       }) as MessageProcessor<never>;
       const errors = processor.processMessagesWithErrors(compiled.messages);

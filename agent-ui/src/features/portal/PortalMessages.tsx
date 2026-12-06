@@ -10,6 +10,7 @@ import {
 import { AssistantActionBar, AssistantMessage, UserMessage } from "@assistant-ui/react-ui";
 import { CheckIcon, CopyIcon, PencilLineIcon, ThumbsDownIcon, XIcon } from "lucide-react";
 import { useAuiState } from "@assistant-ui/store";
+import { hasA2uiBlock } from "../a2ui/a2ui-markdown";
 import { Input, Modal } from "antd";
 import { api } from "../../lib/api";
 import { useAuth } from "../auth/AuthProvider";
@@ -473,11 +474,47 @@ export const AgentAssistantAnswerFeedback: FC = () => {
   );
 };
 
+async function writeClipboard(text: Promise<string>): Promise<void> {
+  // Safari only accepts a clipboard write started inside the click; a
+  // ClipboardItem may resolve its text afterwards.
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then((value) => new Blob([value], { type: "text/plain" })) })]);
+    return;
+  }
+  await navigator.clipboard.writeText(await text);
+}
+
+/**
+ * Copy for assistant replies. A reply with A2UI cards is copied with each card
+ * turned into the Markdown it shows (tables, lists, quotes) rather than its
+ * source; other replies use assistant-ui's copy unchanged.
+ */
+const AgentAssistantCopyButton: FC = () => {
+  const aui = useAui();
+  const onClick = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      const text = aui.message().getCopyText();
+      if (!hasA2uiBlock(text)) return;
+      event.preventDefault();
+      const converted = import("../a2ui/a2ui-plain-text").then((module) => module.replaceA2uiBlocksWithMarkdown(text));
+      void writeClipboard(converted).then(
+        () => {
+          aui.message().setIsCopied(true);
+          window.setTimeout(() => aui.message().setIsCopied(false), 3000);
+        },
+        () => undefined
+      );
+    },
+    [aui]
+  );
+  return <AssistantActionBar.Copy onClick={onClick} />;
+};
+
 export const AgentAssistantActionBar: FC = () => {
   const mutationReadOnly = useContext(ThreadMutationReadOnlyContext);
   return (
     <AssistantActionBar.Root hideWhenRunning autohide="never" autohideFloat="never">
-      <AssistantActionBar.Copy />
+      <AgentAssistantCopyButton />
       {!mutationReadOnly ? (
         <>
           <AssistantActionBar.FeedbackPositive />

@@ -6,6 +6,9 @@ import { isInternalPortalActor } from "../auth/portal-audience.js";
 /**
  * A2UI cards in portal replies (pilot).
  *
+ * Announced as a general presentation layer: the model puts the structured part
+ * of an answer (tables, charts, metrics, steps, callouts, forms) in one card.
+ *
  * The capability is announced to the model only on the portal chat path and only
  * for actors that A2UI_PORTAL_ACCESS lets in, by one hidden runtime-context line
  * per turn. Nothing is mounted into Codex homes, so runtime fingerprints, other
@@ -50,11 +53,11 @@ export function isA2uiEnabledForPortalActor(access: A2uiPortalAccess, actor: A2u
 
 export function a2uiPortalRuntimeHint(skillDir: string = A2UI_SKILL_DIR): string {
   return [
-    "A2UI renderer: available in this portal chat (A2UI v1.0, Agent Studio card catalog); the user sees one interactive card rendered inside your answer.",
-    "Add one card, written as an A2UI Express block between literal <a2ui> and </a2ui> lines, when your answer needs the user to act on it: you ask the user for several inputs or parameters (give them a form to fill in), the user should pick one of a few options (one button per option), or the user works through a checklist of steps (checkboxes).",
-    "In those cases the card replaces the bulleted list of questions or options, and the Markdown around it stays short and still answers on its own.",
-    `Before writing a card, read ${path.join(skillDir, "SKILL.md")} and follow it, then validate the block with: node ${path.join(skillDir, "scripts", "validate-a2ui.mjs")} - <<'A2UI' … A2UI.`,
-    "Explanations, analysis, reports and comparisons the user only reads stay plain Markdown; charts, maps and simulations stay with the visualize skill."
+    "A2UI renderer: available in this portal chat (A2UI v1.0, Agent Studio catalog). The portal renders an A2UI Express block, written between literal <a2ui> and </a2ui> lines, as a native card inside your answer: tables, charts, metric tiles, timelines, callouts, key-value sheets, code blocks, buttons and form fields.",
+    "Present the substance of every answer that has structure as one card: comparisons and options, numbers and trends, steps and procedures, plans and schedules, specs and parameters, statuses, risks, troubleshooting, or several parallel points. Choose the components that fit the content; there is no fixed template.",
+    "Open with one or two sentences of Markdown that answer directly, put the structure in the card instead of Markdown bullets or tables, and do not repeat the card's content in Markdown.",
+    "Skip the card only for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, documents, code files).",
+    `If you have not read it in this conversation, read ${path.join(skillDir, "SKILL.md")} before your first card; validate each block once with: node ${path.join(skillDir, "scripts", "validate-a2ui.mjs")} - <<'A2UI' … A2UI.`
   ].join(" ");
 }
 

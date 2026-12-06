@@ -1,36 +1,54 @@
 ---
 name: a2ui
-description: Interactive A2UI cards inside Agent Studio portal replies (option pickers, checklists, comparisons, parameter forms, step trackers). Use only when this turn's runtime context says an A2UI renderer is available.
+description: Native UI cards (tables, charts, metrics, timelines, callouts, forms) inside Agent Studio portal replies. Use only when this turn's runtime context says an A2UI renderer is available.
 ---
 
 # Agent Studio A2UI cards
 
-The Agent Studio portal renders A2UI v1.0 blocks inside your reply as native cards. A block is A2UI Express text between literal `<a2ui>` and `</a2ui>` lines, placed in your normal Markdown answer.
+The Agent Studio portal renders A2UI v1.0 blocks inside your reply as native, theme-aware UI: tables, charts, metric tiles, timelines, callouts, key-value sheets, code blocks, buttons and form fields. A block is A2UI Express text between literal `<a2ui>` and `</a2ui>` lines inside your normal Markdown reply.
 
-## When to use a card
+Use A2UI only when this turn's runtime context says "A2UI renderer: available". Other channels (DingTalk, Zendesk, CREST, API) show the raw text, so never write `<a2ui>` there.
 
-Use A2UI only when this turn's runtime context says "A2UI renderer: available". Every other channel (DingTalk, Zendesk, CREST, API) shows the raw text, so never write `<a2ui>` there.
+## Design principles
 
-A card helps when the user has to choose, fill in or tick something, or compare a few options side by side:
+1. **Structure goes in the card.** Whenever an answer has structure — options to compare, numbers, a trend, steps, a plan, specs, statuses, risks, several parallel points — present that structure as one card instead of Markdown bullets or tables. You decide the layout; there is no fixed template.
+2. **Lead, card, follow-up.** Open with one or two sentences of Markdown that give the direct answer or conclusion, put the substance in the card, and add a short Markdown note after it only if needed. Do not repeat the card's content in Markdown and do not describe the card.
+3. **Pick components by the content's job** (guide below). Prefer the most specific component: a comparison is a `Table`, not Text rows; a number that matters is a `Metric`; a sequence is a `Timeline`; a risk is a `Callout`.
+4. **Keep it scannable.** One card per reply, usually 3–8 top-level parts. Short labels, no paragraphs longer than three lines inside the card. Put long or optional detail in a `Collapsible`. The card is at most 760 px wide and often viewed on a phone, so keep Rows to 2–4 items.
+5. **Accurate data only.** Every number, name and status in a card must come from the conversation, tools or knowledge you were given; never invent sample data to fill a chart or table. If you only have two or three numbers, use Metrics instead of a Chart.
+6. **Offer the next step when there is an obvious one** with a Button whose `userMessage` is the complete first-person request the user would send next. Buttons draft that text into the user's message box; nothing is sent until the user sends it.
+7. **Skip the card** for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, full documents, code files). Those stay plain Markdown.
+8. Write the card in the user's language. Never put secrets, tokens, internal file paths or other users' data in a card.
 
-- choosing between a few options or plans, with a button per option
-- a checklist or troubleshooting steps the user works through
-- a small form that collects the parameters you need for the next step
-- a compact comparison or status summary of 2–6 items
+## Component guide
 
-Do not use a card for plain explanations, long tables (use a Markdown table), code, documents, or charts, maps, simulations and data explorers (those belong to the visualize skill). If you are unsure, answer in Markdown without a card.
+| Content in the answer | Use |
+| --- | --- |
+| options, products or plans compared on several attributes | `Table` (highlight the recommended row) |
+| headline numbers, KPIs, totals, before/after | a `Row` of `Metric`s |
+| values over time, rankings, category comparisons, parts of a whole | `Chart` (line/area, hbar, bar, pie/donut) |
+| ordered steps, procedures, rollout plans, history, schedules | `Timeline` (status for progress, time for dates) |
+| specs, parameters, facts about one thing | `KeyValue` |
+| status, category, verdict tags | `Badge` |
+| completion, quota, share of a target | `Progress` |
+| a conclusion, tip, risk, caveat or must-not-do | `Callout` with the matching tone |
+| commands, configuration, code the user will copy | `CodeBlock` |
+| secondary detail the user may skip | `Collapsible` |
+| alternative views of the same topic (by region, by role) | `Tabs` |
+| the user must pick, fill in or tick something next | `Button`, `TextField`, `ChoicePicker`, `CheckBox`, `Slider`, `DateTimeInput` |
 
-## Rules
+Text, Row, Column, List, Card and Divider lay things out; `Text` renders Markdown (`Text("### 标题")` for a heading, variant `caption` for small grey text).
 
-1. The Markdown text around the card must answer the question on its own; the card adds interaction, it does not replace the answer. Keep that text short and do not describe the card's layout.
-2. At most one card per reply, written in the user's language.
-3. Each block is self-contained: start with `surface("<short-unique-id>")`, set every data value it binds, and never update or delete a surface from an earlier reply.
-4. Buttons use `Event(name, {context}, userMessage=...)`. When the user clicks, the portal drafts `userMessage` into the user's message box; the user reviews it and sends it. Write `userMessage` as the complete first-person request the user would send next, and bring form values into it with `formatString`, for example `userMessage=formatString("请按 ${/form/site} 站点、${/form/days} 天生成巡检计划")`. For several lines write `\n` inside the string; a backslash at the end of a line is not a line continuation.
-5. Only these components exist: Text, Row, Column, List, Card, Tabs, Modal, Divider, Button, TextField, CheckBox, ChoicePicker, Slider, DateTimeInput. openUrl is not available, and there are no images, icons, video or audio.
-6. `Text` renders Markdown: write headings as `Text("### 标题")` and emphasis as `**粗体**`. Its variant may only be `caption` or `body`.
-7. Give every check a message in the user's language, for example `?required("请填写站点")`; without one the user sees the English default. Checks only mark fields; they never block a button, so keep them for fields the next step truly needs.
-8. Never put secrets, tokens, internal file paths or other users' data in a card.
-9. Before answering, validate the block and fix every error it reports (do not mention this to the user):
+## Writing rules
+
+1. Start each block with `surface("<short-unique-id>")` and a `root = Card(...)`. Each block is self-contained: set every value it binds and never update or delete a surface from an earlier reply.
+2. Only these components exist: Text, Row, Column, List, Card, Tabs, Modal, Divider, Button, TextField, CheckBox, ChoicePicker, Slider, DateTimeInput, Table, Chart, Metric, Badge, Progress, Callout, Timeline, KeyValue, CodeBlock, Collapsible. There are no images, icons, video, audio or `openUrl`.
+3. Put data inline (`Table([...], [[...]])`) or in the data model (`$/rows = [...]` then `Table([...], $/rows)`) — the data model reads better for longer lists.
+   Quote map keys that are not plain identifiers — keys that start with a digit or contain spaces or symbols: `{label: "雅加达", "4G": 120, "5G": 80}`.
+4. In strings write `\n` for a line break; a backslash at the end of a line is not a line continuation.
+5. `userMessage` may bring in form values with `formatString("… ${/form/site} …")`.
+6. Give every check a message in the user's language, e.g. `?required("请填写站点")`. Checks only mark fields; they never block a button.
+7. Before answering, validate the block once and fix every error it reports (do not mention this to the user):
 
    ```bash
    node <this skill's directory>/scripts/validate-a2ui.mjs - <<'A2UI'
@@ -40,28 +58,114 @@ Do not use a card for plain explanations, long tables (use a Markdown table), co
    A2UI
    ```
 
-## Example
+## Examples
 
-用户问「Lite 和 Pro 套餐怎么选」时，先用文字给结论，再附一张卡片：
+These show different kinds of answers; combine components freely for yours.
+
+### Recommendation between options
+
+用户问「小区室分该选 2T2R 还是 4T4R」：一句话结论，其余放进卡片。
 
 ```
 <a2ui>
-surface("plan-choice")
-$/plans = [{name: "Lite", price: "¥99/月", fit: "5 人以内的小团队"}, {name: "Pro", price: "¥299/月", fit: "需要审计和 SSO 的团队"}]
+surface("ant-choice")
 root = Card(col)
-col = Column([title, list, actions])
-title = Text("### 套餐对比")
-list = List(_template($/plans, planRow))
-planRow = Row([Text(formatString("**${name}** · ${price}")), Text($fit, "caption")], "spaceBetween")
-actions = Row([pickLite, pickPro])
-pickLite = Button(Text("选 Lite"), "default", Event("choose_plan", {plan: "Lite"}, userMessage="我选 Lite 套餐，请告诉我开通步骤"))
-pickPro = Button(Text("选 Pro"), "primary", Event("choose_plan", {plan: "Pro"}, userMessage="我选 Pro 套餐，请告诉我开通步骤"))
+col = Column([head, table, note, actions])
+head = Row([Text("### 2T2R vs 4T4R"), Badge("推荐 4T4R", "brand")], "spaceBetween")
+table = Table(["方案", "下行峰值", "单站成本", "适合"], [["2T2R", "≈ 600 Mbps", "低", "低话务、覆盖为主"], ["**4T4R**", "≈ 1.2 Gbps", "高约 35%", "高话务、容量为主"]], "按 100 MHz 带宽估算", "4T4R")
+note = Callout("若站点上行受限，4T4R 带来的收益主要在下行。", "info")
+actions = Row([pick2, pick4])
+pick2 = Button(Text("按 2T2R 出配置"), "default", Event("choose", {option: "2T2R"}, userMessage="按 2T2R 给我一份站点配置清单"))
+pick4 = Button(Text("按 4T4R 出配置"), "primary", Event("choose", {option: "4T4R"}, userMessage="按 4T4R 给我一份站点配置清单"))
+</a2ui>
+```
+
+### Troubleshooting procedure
+
+用户问「基站频繁掉线怎么排查」：按顺序的步骤、命令和风险提示。
+
+```
+<a2ui>
+surface("drop-debug")
+root = Card(col)
+col = Column([title, steps, cmd, warn])
+title = Text("### 掉线排查顺序")
+steps = Timeline([{title: "看告警", detail: "OMC 中筛选 **S1 链路断开** 与 **时钟失步**。", status: "current"}, {title: "查传输", detail: "确认回传链路丢包 < 0.1%。", status: "todo"}, {title: "查 GPS", detail: "可见星数 ≥ 4，锁定状态正常。", status: "todo"}, {title: "抓日志", detail: "复现后导出 eNB 日志给支持团队。", status: "todo"}])
+cmd = CodeBlock("ping -c 100 <MME地址>", "bash", "检查回传丢包")
+warn = Callout("不要在业务高峰重启基站。", "warning")
+</a2ui>
+```
+
+### Numbers, trends and status
+
+用户问「上个月网络质量怎么样」：头条指标 + 趋势图。
+
+```
+<a2ui>
+surface("kpi-month")
+$/trend = [{label: "第1周", 掉话率: 0.42, 切换失败率: 1.1}, {label: "第2周", 掉话率: 0.38, 切换失败率: 0.9}, {label: "第3周", 掉话率: 0.51, 切换失败率: 1.4}, {label: "第4周", 掉话率: 0.33, 切换失败率: 0.8}]
+root = Card(col)
+col = Column([kpis, chart])
+kpis = Row([k1, k2, k3])
+k1 = Metric("接通率", "99.2%", "+0.3%", "positive", weight=1)
+k2 = Metric("掉话率", "0.41%", "-0.05%", "positive", weight=1)
+k3 = Metric("平均时延", "38 ms", "+4 ms", "negative", weight=1)
+chart = Chart("line", $/trend, "每周掉话率与切换失败率", "%")
+</a2ui>
+```
+
+### Specifications and facts
+
+用户问某型号的参数：键值表，不要写成长段落。
+
+```
+<a2ui>
+surface("spec-sheet")
+root = Card(col)
+col = Column([head, specs, more])
+head = Row([Text("### Nova 233 规格"), Badge("室外型", "info")], "spaceBetween")
+specs = KeyValue([{label: "频段", value: "B42 / B43"}, {label: "最大功率", value: "2 × 10 W"}, {label: "带宽", value: "最高 **100 MHz**"}, {label: "供电", value: "PoE++ / DC -48V"}, {label: "防护", value: "IP67"}, {label: "重量", value: "≈ 6 kg"}], 2)
+more = Collapsible("安装限制", Text("- 抱杆直径 50–110 mm\n- 工作温度 -40 ~ 55 ℃"))
+</a2ui>
+```
+
+### Collecting parameters for the next step
+
+需要用户补充信息时：给一个小表单，按钮把填好的值带进下一条消息。
+
+```
+<a2ui>
+surface("link-form")
+$/form = {freq: "", distance: "", height: ""}
+root = Card(col)
+col = Column([title, freq, distance, height, go])
+title = Text("### 链路预算参数")
+freq = TextField("频率 (MHz)", $/form/freq, "例如 3500", "number", checks=[?required("请填写频率")])
+distance = TextField("距离 (km)", $/form/distance, "例如 2", "number")
+height = TextField("天线挂高 (m)", $/form/height, "例如 30", "number")
+go = Button(Text("计算链路预算"), "primary", Event("calc", {freq: $/form/freq}, userMessage=formatString("请按频率 ${/form/freq} MHz、距离 ${/form/distance} km、挂高 ${/form/height} m 计算链路预算")))
+</a2ui>
+```
+
+### Composition: share and progress
+
+部分占比和进度可以组合使用。
+
+```
+<a2ui>
+surface("rollout")
+root = Card(col)
+col = Column([title, mix, p1, p2])
+title = Text("### 升级进度")
+mix = Chart("donut", [{label: "已升级", 站点: 128}, {label: "升级中", 站点: 12}, {label: "待升级", 站点: 60}], "站点状态", "个")
+p1 = Progress("雅加达", 86, 100, "success")
+p2 = Progress("泗水", 41, 100, "warning", "41 / 100，传输待扩容")
 </a2ui>
 ```
 
 ## A2UI Express contract
 
-Generated from @a2ui/agent 0.3.0 and @a2ui/web_core 0.17.0 for the A2UI v1.0 basic catalog, limited to the components above.
+Generated from @a2ui/agent 0.3.0 and @a2ui/web_core 0.17.0 for the A2UI v1.0 basic catalog (limited to the components above) plus Agent Studio's components.
 
 IMPORTANT: You MUST always surround the entire A2UI Express block with the literal sentinel tags `<a2ui>` and `</a2ui>` (always include both the opening and closing tags; do NOT wrap the tags in backticks or replace the opening tag with a markdown code fence such as ```a2ui).
 
@@ -132,18 +236,27 @@ These functions are defined by the A2UI protocol, not by a catalog. Call them by
 
 ## Positional Component Signatures
 
-Use these exact positional signatures to instantiate components. Do not output property keys:
+Use these exact positional signatures to instantiate components. Do not output property keys. `weight` (optional, static) is the flex-grow share of a direct child of a Row or Column, e.g. `weight=1` on each item to split a Row evenly:
+• Badge(text, tone? (static), weight? (static))
+  - text: Short status or tag text.
+  - tone: Colour role: success, warning, danger for status; info or brand to highlight; neutral for plain tags. Must be one of: 'neutral', 'info', 'success', 'warning', 'danger', 'brand'
 • Button(child (static), variant? (static), action (static), weight? (static), checks? (static))
   - child: The ID of the child component. Use a 'Text' component for a labeled button. Only use an 'Icon' if the requirements explicitly ask for an icon-only button.
   - variant: A hint for the button style. If omitted, a default button style is used. 'primary' indicates this is the main call-to-action button. 'borderless' means the button has no visual border or background, making its child content appear like a clickable link. Must be one of: 'default', 'primary', 'borderless'
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
+• Callout(text, tone? (static), title?, weight? (static))
+  - text: The message, in Markdown.
+  - tone: info for notes, success for confirmations, warning for risks or caveats, danger for errors or must-not-do, brand for a key takeaway. Must be one of: 'neutral', 'info', 'success', 'warning', 'danger', 'brand'
+  - title: Optional bold heading.
 • Card(child (static), weight? (static))
   - child: The ID of the single child component to be rendered inside the card. To display multiple elements, you MUST wrap them in a layout component (like Column or Row) and pass that container's ID here. Do NOT pass multiple IDs or a non-existent ID.
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
+• Chart(type (static), data, title?, unit?, weight? (static))
+  - type: bar: vertical bars to compare categories; hbar: horizontal bars for rankings or long labels; line / area: change over an ordered x axis such as time; pie / donut: parts of one whole (at most 6 slices). Must be one of: 'bar', 'hbar', 'line', 'area', 'pie', 'donut'
+  - data: Array of objects. `label` is the category or x value and every other numeric key is one series, for example [{label: "1月", 收入: 12, 成本: 8}, {label: "2月", 收入: 15, 成本: 9}]. At most 4 series and 24 points; pie and donut use the first series only.
+  - title: Optional chart title naming what is measured.
+  - unit: Optional unit appended to values, such as "%", "ms" or "万元".
 • CheckBox(label, value, weight? (static), checks? (static))
   - label: The text to display next to the checkbox.
   - value: The current state of the checkbox (true for checked, false for unchecked).
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
 • ChoicePicker(label?, variant? (static), options (static), value, displayStyle? (static), filterable? (static), weight? (static), checks? (static))
   - Description: A component that allows selecting one or more options from a list.
   - label: The label for the group of options.
@@ -155,13 +268,19 @@ Use these exact positional signatures to instantiate components. Do not output p
   - value: The list of currently selected values. This should be bound to a string array in the data model.
   - displayStyle: The display style of the component. Must be one of: 'checkbox', 'chips'
   - filterable: If true, displays a search input to filter the options.
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
+• CodeBlock(code, language?, title?, weight? (static))
+  - code: The code, command or configuration text.
+  - language: Optional language label, such as "bash" or "json".
+  - title: Optional caption above the code.
+• Collapsible(title, child (static), open?, weight? (static))
+  - title: The always-visible summary line.
+  - child: The content shown when expanded.
+  - open: Start expanded; defaults to false.
 • Column(children, justify? (static), align? (static), weight? (static))
   - Description: A layout component that arranges its children vertically. To create a grid layout, nest Rows within this Column.
   - children: Defines the children. Use an array of strings for a fixed set of children, or a template object to generate children from a data list. Children cannot be defined inline, they must be referred to by ID.
   - justify: Defines the arrangement of children along the main axis (vertically). Use 'spaceBetween' to push items to the edges (e.g. header at top, footer at bottom), or 'start'/'end'/'center' to pack them together. Must be one of: 'start', 'center', 'end', 'spaceBetween', 'spaceAround', 'spaceEvenly', 'stretch'
   - align: Defines the alignment of children along the cross axis (horizontally). This is similar to the CSS 'align-items' property. Must be one of: 'center', 'end', 'start', 'stretch'
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
 • DateTimeInput(value, enableDate? (static), enableTime? (static), min?, max?, label?, weight? (static), checks? (static))
   - value: The selected date and/or time value in ISO 8601 format. If not yet set, initialize with an empty string.
   - enableDate: If true, allows the user to select a date.
@@ -169,48 +288,61 @@ Use these exact positional signatures to instantiate components. Do not output p
   - min: The minimum allowed date/time in ISO 8601 format.
   - max: The maximum allowed date/time in ISO 8601 format.
   - label: The text label for the input field.
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
 • Divider(axis? (static), weight? (static))
   - axis: The orientation of the divider. Must be one of: 'horizontal', 'vertical'
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
+• KeyValue(items, columns? (static), weight? (static))
+  - items: Array of {label, value} pairs in display order; a value may use inline Markdown.
+  - columns: 1 or 2: lay the pairs out in one or two columns; use 2 for many short pairs.
 • List(children, direction? (static), align? (static), weight? (static))
   - children: Defines the children. Use an array of strings for a fixed set of children, or a template object to generate children from a data list.
   - direction: The direction in which the list items are laid out. Must be one of: 'vertical', 'horizontal'
   - align: Defines the alignment of children along the cross axis. Must be one of: 'start', 'center', 'end', 'stretch'
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
+• Metric(label, value, delta?, tone? (static), caption?, weight? (static))
+  - label: What is measured.
+  - value: The headline value with its unit, such as "98.6%" or "1.2 Gbps".
+  - delta: Optional change or comparison, such as "+12% 环比".
+  - tone: Whether the delta is good, bad or neutral for the user (higher latency is negative). Must be one of: 'positive', 'negative', 'neutral'
+  - caption: Optional short context under the value.
 • Modal(trigger (static), content (static), weight? (static))
   - trigger: The ID of the component that opens the modal when interacted with (e.g., a button).
   - content: The ID of the component to be displayed inside the modal.
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
+• Progress(label, value, max?, tone? (static), caption?, weight? (static))
+  - label: What is progressing or being measured.
+  - value: Current value.
+  - max: Value that fills the bar; defaults to 100.
+  - tone: Bar colour role; brand by default. Must be one of: 'neutral', 'info', 'success', 'warning', 'danger', 'brand'
+  - caption: Optional text shown on the right, such as "72 / 100"; defaults to the percentage.
 • Row(children, justify? (static), align? (static), weight? (static))
   - Description: A layout component that arranges its children horizontally. To create a grid layout, nest Columns within this Row.
   - children: Defines the children. Use an array of strings for a fixed set of children, or a template object to generate children from a data list. Children cannot be defined inline, they must be referred to by ID.
   - justify: Defines the arrangement of children along the main axis (horizontally). Use 'spaceBetween' to push items to the edges, or 'start'/'end'/'center' to pack them together. Must be one of: 'center', 'end', 'spaceAround', 'spaceBetween', 'spaceEvenly', 'start', 'stretch'
   - align: Defines the alignment of children along the cross axis (vertically). This is similar to the CSS 'align-items' property, but uses camelCase values (e.g., 'start'). Must be one of: 'start', 'center', 'end', 'stretch'
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
 • Slider(label?, min? (static), max (static), value, steps? (static), weight? (static), checks? (static))
   - label: The label for the slider.
   - min: The minimum value of the slider.
   - max: The maximum value of the slider.
   - value: The current value of the slider.
   - steps: The number of discrete divisions in the slider range. If specified, the slider will snap to discrete values.
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
+• Table(columns, rows, caption?, highlight?, weight? (static))
+  - columns: Column headers.
+  - rows: Rows as an array of arrays, each holding the cell values in column order (strings or numbers). A cell may use inline Markdown such as **bold**. Numeric cells are right-aligned.
+  - caption: Optional note shown under the table, such as the data source or date.
+  - highlight: Optional: the row whose first cell equals this text is emphasised, for example the recommended option.
 • Tabs(tabs (static), weight? (static))
   - tabs: An array of objects, where each object defines a tab with a title and a child component.
     List of maps keys:
     * title - The tab title.
     * child - The ID of the child component.
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
 • Text(text, variant? (static), weight? (static))
   - text: The text content to display. While simple Markdown formatting is supported (i.e. without HTML, images, or links), utilizing dedicated UI components is generally preferred for a richer and more structured presentation.
   - variant: A hint for the base text style. Must be one of: 'caption', 'body'
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
 • TextField(label, value, placeholder?, variant? (static), weight? (static), checks? (static))
   - label: The text label for the input field.
   - value: The value of the text field.
   - placeholder: The placeholder text for the input field.
   - variant: The type of input field to display. Must be one of: 'longText', 'number', 'shortText', 'obscured'
-  - weight: The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column.
+• Timeline(items, weight? (static))
+  - items: Array of steps or events in order: [{title, detail?, time?, status?}]. `status` is one of done, current, todo, warning, error; omit it for a plain chronology. `detail` may use Markdown.
 
 ## Positional Function Signatures
 
@@ -267,89 +399,9 @@ Examples:
 • or(values)
   - Description: Performs a logical OR operation on a list of boolean values.
   - values: The list of boolean values to evaluate.
-• pluralize(value, zero?, one?, two?, few?, many?, other)
-  - Description: Returns a localized string based on the Common Locale Data Repository (CLDR) plural category of the count (zero, one, two, few, many, other). Requires an 'other' fallback. For English, just use 'one' and 'other'.
-  - value: The numeric value used to determine the plural category.
-  - zero: String for the 'zero' category (e.g., 0 items).
-  - one: String for the 'one' category (e.g., 1 item).
-  - two: String for the 'two' category (used in Arabic, Welsh, etc.).
-  - few: String for the 'few' category (e.g., small groups in Slavic languages).
-  - many: String for the 'many' category (e.g., large groups in various languages).
-  - other: The default/fallback string (used for general plural cases).
 • regex(value, pattern)
   - Description: Checks that the value matches a regular expression string.
   - pattern: The regular expression to search for in the value. Uses the A2UI regex dialect: a portable subset of ECMAScript pattern syntax in Unicode mode with no flags. Matching is case-sensitive, '.' excludes line terminators, and '^' and '$' match only at the ends of the value. Backreferences, lookbehind, named groups and '\p{...}' are not allowed. Patterns longer than 256 code points or that could backtrack catastrophically are rejected.
 • required(value)
   - Description: Checks that the value is not null, undefined, or empty.
   - value: The value to check.
-
-## Catalog Instructions
-
-For layout, use the Row and Column components to organize other components.
-
-## Catalog Guidelines
-
-1. String Concatenation & Formatting: A2UI does not support binary operators like '+' or formatting symbols. To concatenate strings or dynamically inject data bindings into text, you must use the catalog function `formatString(value)` where the value string contains placeholders formatted as `${expression}`:
-   formatString("Hello ${/user/name}")
-
-2. Strict Hierarchy: You must strictly adhere to the requested component nesting and hierarchy. If the prompt specifies that a component is 'inside' or 'contained in' another component, you MUST place it as a child of that specific component, not as a sibling or in a different container.
-
-3. Validation Checks: When components support validation checks, specify any custom error messages directly as the 'message' inside the check. Do NOT create separate text-display components to display validation errors.
-
-## Examples
-
-Example 1: Dynamic text form
-```
-<a2ui>
-surface("main")
-$/form/rep = "John Doe"
-$/form/value = 1500.0
-root = Column([repField, valueField])
-repField = TextField("Representative", $/form/rep, "Enter name")
-valueField = TextField("Deal Value", $/form/value, "0.00", "number", ?required("Deal value is required."))
-</a2ui>
-```
-
-Example 2: Dynamic list with templates
-```json
-[
-  {
-    "version": "1.0",
-    "createSurface": {
-      "surfaceId": "main",
-      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-      "components": [
-        {
-          "id": "root",
-          "component": "Card",
-          "child": "breedList"
-        },
-        {
-          "id": "breedList",
-          "component": "List",
-          "children": {
-            "path": "/breeds",
-            "componentId": "breedTemplate"
-          },
-          "direction": "horizontal"
-        },
-        {
-          "id": "breedTemplate",
-          "component": "Image",
-          "url": {"@path": "url"}
-        }
-      ],
-      "dataModel": {
-        "breeds": [
-          {
-            "url": "https://example.com/poodle.jpg"
-          },
-          {
-            "url": "https://example.com/lab.jpg"
-          }
-        ]
-      }
-    }
-  }
-]
-```

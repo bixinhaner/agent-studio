@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildA2uiSkillMarkdown } from "./a2ui-skill";
+import { A2UI_SKILL_EXAMPLES, buildA2uiSkillMarkdown } from "./a2ui-skill";
 import { compileA2uiBlock } from "./a2ui-compiler";
 import { splitA2uiBlocks } from "./a2ui-markdown";
 
@@ -24,12 +24,16 @@ describe("runtime-skills/a2ui", () => {
     expect(head).toContain(`@a2ui/web_core ${versions.webCore}`);
   });
 
-  it("the skill's example card compiles", () => {
+  it("every example card in the skill compiles", () => {
     const markdown = buildA2uiSkillMarkdown(versions);
-    const example = markdown.match(/```\n(<a2ui>[\s\S]*?<\/a2ui>)\n```/)?.[1] ?? "";
-    const block = splitA2uiBlocks(example).find((segment) => segment.type === "a2ui");
-    expect(block?.type).toBe("a2ui");
-    if (block?.type !== "a2ui") return;
-    expect(compileA2uiBlock(block.code, true)).toMatchObject({ ok: true });
+    const examples = [...markdown.matchAll(/```\n(<a2ui>[\s\S]*?<\/a2ui>)\n```/g)].map((match) => match[1]);
+    expect(examples.length).toBe(A2UI_SKILL_EXAMPLES.length);
+    for (const example of examples) {
+      const block = splitA2uiBlocks(example).find((segment) => segment.type === "a2ui");
+      expect(block?.type).toBe("a2ui");
+      if (block?.type !== "a2ui") continue;
+      const result = compileA2uiBlock(block.code, true);
+      expect(result, block.code.split("\n")[0]).toMatchObject({ ok: true });
+    }
   });
 });
