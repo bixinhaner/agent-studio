@@ -59,3 +59,17 @@ describe("A2UI blocks in assistant markdown", () => {
     expect(plainTextPreview('前 <a2ui> surface("x") root = Ca')).toBe("前");
   });
 });
+
+describe("streaming the opening tag", () => {
+  it("never shows a partly arrived <a2ui> line as text", () => {
+    for (const partial of ["<", "<a", "<a2", "<a2u", "<a2ui"]) {
+      expect(expandA2uiBlocks(`结论如下。\n\n${partial}`)).toBe("结论如下。\n\n");
+    }
+    expect(expandA2uiBlocks("结论如下。\n\n<a2ui>\nsurface(\"s\")")).toContain("~~~a2uipending");
+  });
+
+  it("keeps a < that is part of ordinary text", () => {
+    expect(expandA2uiBlocks("延迟 <a")).toBe("延迟 <a");
+    expect(expandA2uiBlocks("a <b> c\n<abc")).toBe("a <b> c\n<abc");
+  });
+});

@@ -125,8 +125,20 @@ function ensureBlockBoundary(text: string): string {
   return text.endsWith("\n") ? `${text}\n` : `${text}\n\n`;
 }
 
+/**
+ * While a reply streams, `<a2ui>` arrives a few characters at a time. A last
+ * line that is only the start of the tag (`<`, `<a2`, `<a2ui`) is held back
+ * so it never flashes as text; the next characters either open a card or
+ * show it as ordinary text.
+ */
+export function withoutPartialOpenTag(text: string): string {
+  const match = /(?:^|\n)[ \t]*(<(?:a(?:2(?:ui?)?)?)?)$/.exec(text);
+  return match ? text.slice(0, text.length - match[1].length) : text;
+}
+
 /** Rewrites `<a2ui>` blocks into `~~~a2ui` fences for Markdown renderers. */
-export function expandA2uiBlocks(text: string): string {
+export function expandA2uiBlocks(streamed: string): string {
+  const text = withoutPartialOpenTag(streamed);
   const segments = splitA2uiBlocks(text);
   if (segments.length === 1 && segments[0].type === "text") return text;
   let output = "";
