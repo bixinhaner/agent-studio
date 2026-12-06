@@ -58,6 +58,10 @@ describe("A2UI action prompts", () => {
     expect(a2uiActionPrompt({ name: "choose", userMessage: " 我选择 Pro 套餐 ", context: { plan: "Pro" } })).toBe("我选择 Pro 套餐");
   });
 
+  it("drops backslashes the model left before line breaks", () => {
+    expect(a2uiActionPrompt({ name: "x", userMessage: "第一行\\\n频段：B40\\\n功率：10W", context: {} })).toBe("第一行\n频段：B40\n功率：10W");
+  });
+
   it("falls back to the action name and its context", () => {
     expect(a2uiActionPrompt({ name: "submit", context: { site: "雅加达", count: 3, empty: "" } })).toBe("submit（site: 雅加达；count: 3）");
   });

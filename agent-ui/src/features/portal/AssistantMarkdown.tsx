@@ -49,7 +49,9 @@ function useComposerFollowUpDraft() {
 
   const draft = useCallback(
     ({ prompt }: { prompt: string }) => {
-      const composer = aui.composer();
+      // Inside a message `aui.composer()` is that message's edit composer, which
+      // is unavailable unless the message is being edited; drafts go to the thread's.
+      const composer = aui.thread().composer();
       const current = composer.getState().text.trim();
       composer.setText(current ? `${current}\n\n${prompt}` : prompt);
       setNotice("已填入输入框，确认后再发送");

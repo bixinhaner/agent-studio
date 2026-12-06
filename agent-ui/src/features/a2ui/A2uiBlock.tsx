@@ -8,7 +8,9 @@ export type A2uiFollowUp = { prompt: string; action: ActionPayload };
 
 /** Text drafted into the composer when a card action fires. */
 export function a2uiActionPrompt(action: Pick<ActionPayload, "name" | "userMessage" | "context">): string {
-  const userMessage = typeof action.userMessage === "string" ? action.userMessage.trim() : "";
+  // Express has no line continuation: a model writing `\` before a newline in a
+  // string leaves a literal backslash at each line end.
+  const userMessage = typeof action.userMessage === "string" ? action.userMessage.replace(/\\(\r?\n)/g, "$1").trim() : "";
   if (userMessage) return userMessage;
   const entries = Object.entries(action.context ?? {}).filter(([, value]) => value !== undefined && value !== null && value !== "");
   if (!entries.length) return action.name;
