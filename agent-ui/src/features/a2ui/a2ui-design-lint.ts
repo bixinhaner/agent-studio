@@ -17,7 +17,9 @@ type Node = Record<string, unknown> & { id: string; component: string };
 const NUMBER_WITH_UNIT = /[-+]?\d+(?:\.\d+)?\s*(?:%|dB[mi]?|MHz|GHz|kHz|Mbps|Gbps|kbps|ms|km|m²|㎡|平方米|平|米|m\b|W\b|kW|V\b|A\b|台|个|次|天|小时|分钟|秒|元|万元|亿|GB|TB|核|kg|℃)/gi;
 const CHECK_WORDS = /检查|确认|核对|验证|check|verify|confirm|ensure/i;
 const OPTION_HEADER = /方案|选项|型号|产品|机型|套餐|版本|option|model|plan|product/i;
-const CALC_WORDS = /计算|估算|算一下|calculate|compute|estimate/i;
+/** Markdown that a non-body Text variant would print literally: links, bold, inline code, list or heading markers. */
+const MARKDOWN_SYNTAX = /\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|^\s*(?:[-*+]|\d+\.|#{1,6})\s/m;
+const CALC_WORDS =/计算|估算|算一下|calculate|compute|estimate/i;
 
 function str(value: unknown): string {
   if (value === undefined || value === null) return "";
@@ -114,6 +116,10 @@ export function lintA2uiSurface(components: Node[], dataModel: unknown): DesignF
       }
       case "Text": {
         const value = str(p.text);
+        const variant = str(p.variant) || "body";
+        if (variant !== "body" && MARKDOWN_SYNTAX.test(value)) {
+          error(`Text ${node.id}: the "${variant}" variant shows its text as-is, so the Markdown in it appears as raw symbols. Use the body variant (default) for links, bold or lists, or remove the Markdown.`);
+        }
         if (!value.trimStart().startsWith("#") && value.length > 260) {
           hint(`Text ${node.id}: ${value.length} characters of prose inside the card; shorten it, split it into components, or move it to the Markdown around the card.`);
         }

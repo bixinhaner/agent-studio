@@ -67,6 +67,19 @@ icon = Icon("no-such-icon")`);
     expect(findings.map((finding) => finding.message).join("\n")).toContain('unknown icon "no-such-icon"');
   });
 
+  it("reports Markdown in Text variants that print it literally", () => {
+    const findings = lint(`surface("m")
+root = Card(col)
+col = Column([kv, src, ok, note])
+kv = KeyValue([{label: "x", value: "1"}])
+src = Text("见 [规范](https://example.com/spec)", "caption")
+ok = Text("见 [规范](https://example.com/spec)")
+note = Text("数据截至上周", "caption")`);
+    const errors = findings.filter((finding) => finding.level === "error").map((finding) => finding.message);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('Text src: the "caption" variant');
+  });
+
   it("finds the info-Callout ending whatever wraps the column", () => {
     const text = lint(`surface("w")
 root = Column([s, note])

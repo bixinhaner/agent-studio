@@ -51,7 +51,7 @@ Starting points, not rules:
 ## Building blocks
 
 - **Layout** — `Card` (a panel; a card inside a card is a tinted block), `Column`, `Row` (children share the width by `weight`; `justify` / `align`), `List` (vertical or horizontal; with `_template` it repeats over data), `Tabs`, `Modal`, `Collapsible`, `Divider`.
-- **Text and marks** — `Text` (Markdown; variant `caption` for small grey text), `Icon` (180 icons, tone and size), `Badge`, `Callout`, `CodeBlock`.
+- **Text and marks** — `Text` (Markdown; variant `caption` for small grey plain text), `Icon` (180 icons, tone and size), `Badge`, `Callout`, `CodeBlock`.
 - **Answers and evidence** — `Summary`, `Metric`, `KeyValue`, `Table`, `Chart` (bar, hbar, line, area, pie, donut), `Progress`, `Timeline`, `Compare`, `Checklist`, `Diagnosis`, `Highlights`, `Calculator`.
 - **Media** — `Image`, `Figure`, `Video`, `AudioPlayer`.
 - **Inputs** — `TextField`, `CheckBox`, `ChoicePicker` (options and values are strings), `Slider`, `DateTimeInput`; each binds to a data path.
@@ -168,7 +168,7 @@ In `references/` next to this file (read them when useful; the steps above are e
 
 1. Start each block with `surface("<short-unique-id>")` and assign `root`. Each block is self-contained: set every value it binds and never update or delete a surface from an earlier reply.
 2. Put data inline (`Table([...], [[...]])`) or in the data model (`$/rows = [...]` then `Table([...], $/rows)`); the data model reads better for longer lists and is required for bindings and templates. Quote map keys that are not plain identifiers — keys that start with a digit or contain spaces or symbols: `{label: "雅加达", "4G": 120}`.
-3. In strings write `\n` for a line break; a backslash at the end of a line is not a line continuation.
+3. In strings write `\n` for a line break; a backslash at the end of a line is not a line continuation. Markdown (links, bold, lists) renders only in body `Text`; the `caption` variant shows text as-is.
 4. Give every check a message in the user's language, e.g. `?required("请填写站点")`.
 5. Media and links: https URLs, or knowledge-base / conversation file paths exactly as in a Markdown image. No other schemes.
 6. Before answering, validate every block and fix every ERROR (it also catches values the renderer would reject). The validator prints DESIGN HINT lines about overused or mismatched forms: apply the ones that fit this content and validate again (do not mention this to the user):
