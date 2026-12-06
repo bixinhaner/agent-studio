@@ -1,6 +1,6 @@
 import { SkillGenerator } from "@a2ui/agent";
 import { a2uiCompileCatalog, createA2uiExpressFormat } from "./a2ui-catalog";
-import { PORTAL_A2UI_COMPONENT_NAMES } from "./a2ui-portal-components";
+import { markdownPropertySummary } from "./a2ui-text-rendering";
 
 /**
  * Pattern fragments in the skill. Each is a small, complete card that shows
@@ -237,37 +237,82 @@ function fullContract(): string {
 }
 
 /**
- * The contract with short property notes, so SKILL.md fits in one read (the
- * agent's shell output is capped, and a cut-off middle loses the techniques).
- * Agent Studio's components keep their notes (data shapes, enums with
- * meaning); basic components keep data shapes and enum values only. The full
- * text is references/a2ui-contract.md.
+ * The contract's grammar and a one-line index of every component and
+ * function: signature, allowed values and data shapes. Property notes and
+ * worked examples are one command away (`validate-a2ui.mjs --describe Name`),
+ * so SKILL.md stays small enough to read in one go.
  */
-function compactContract(contract: string): string {
-  const own = new Set<string>(PORTAL_A2UI_COMPONENT_NAMES);
-  let component = "";
-  const out: string[] = [];
-  let inComponents = false;
-  for (const line of contract.split("\n")) {
-    if (line.startsWith("## ")) inComponents = line.startsWith("## Positional Component Signatures");
-    const signature = /^• ([A-Za-z]+)\(/.exec(line);
-    if (signature) component = signature[1];
-    const note = /^ {2}- ([A-Za-z]+): (.*)$/.exec(line);
-    if (!inComponents || !note) {
-      out.push(line);
-      continue;
+/** The first bracketed data shape in a note (`[{a, b?: [{c}]}]` or `{a, b}`), brackets balanced. */
+function dataShape(text: string): string | undefined {
+  const start = text.search(/\[\{|\{[a-z]/);
+  if (start < 0) return undefined;
+  let depth = 0;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "[" || char === "{") depth += 1;
+    else if (char === "]" || char === "}") {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, index + 1);
     }
-    const [, prop, text] = note;
-    if (own.has(component)) {
-      // Keep what the signature cannot say; drop self-explanatory optional labels.
-      if (/[[{`]|Must be one of|one of/.test(text) || !/^Optional\b/.test(text) || text.length > 90) out.push(line);
-      continue;
-    }
-    const choices = /Must be one of: (.*)$/.exec(text);
-    if (choices) out.push(`  - ${prop}: ${choices[1]}`);
-    else if (/[[{]/.test(text) && prop !== "Description") out.push(line);
   }
-  return out.join("\n");
+  return undefined;
+}
+
+function contractIndex(contract: string): string {
+  const head = contract.slice(0, contract.indexOf("## Positional Component Signatures")).trim();
+  const entries = (heading: string) => {
+    const start = contract.indexOf(heading);
+    if (start < 0) return [];
+    const next = contract.indexOf("\n## ", start + heading.length);
+    const section = contract.slice(start, next < 0 ? undefined : next);
+    return section.split("\n• ").slice(1).map((entry) => entry.split("\n"));
+  };
+  const componentLines = entries("## Positional Component Signatures").map(([signature, ...notes]) => {
+    const extras: string[] = [];
+    notes.forEach((note, index) => {
+      const match = /^ {2}- ([A-Za-z]+): (.*)$/.exec(note);
+      if (!match || match[1] === "Description") return;
+      const [, prop, text] = match;
+      // Basic components list item keys on the following lines: "List of maps keys:" then "* key - …".
+      const keys: string[] = [];
+      if (/List of maps keys:/.test(notes[index + 1] ?? "")) {
+        for (const line of notes.slice(index + 2)) {
+          const key = /^ {4}\* ([A-Za-z]+) -/.exec(line);
+          if (!key) break;
+          keys.push(key[1]);
+        }
+      }
+      const choices = /Must be one of: (.*)$/.exec(text);
+      const shape = dataShape(text);
+      if (choices) extras.push(`${prop}: ${choices[1].replace(/'/g, "").split(", ").join("|")}`);
+      else if (shape) extras.push(`${prop}: ${shape}`);
+      else if (keys.length) extras.push(`${prop}: [{${keys.join(", ")}}]`);
+    });
+    const clean = signature.replace(/, weight\? \(static\)/, "");
+    return `• ${clean}${extras.length ? ` — ${extras.join(" · ")}` : ""}`;
+  });
+  const functionLines = entries("## Positional Function Signatures").map(([signature]) => `• ${signature}`);
+  return `${head}
+
+## Components
+
+Positional signatures; \`?\` marks optional arguments, \`(static)\` ones take a literal, never a \`$\` binding. Every component also takes \`weight=\` (static), its share of a Row or Column. After the dash: allowed values and data shapes.
+
+${componentLines.join("\n")}
+
+## Functions
+
+${functionLines.join("\n")}`;
+}
+
+/** references/a2ui-techniques.md: the composition techniques with their worked examples. */
+export function buildA2uiTechniquesMarkdown(): string {
+  return `# A2UI composition techniques
+
+Worked examples of the techniques listed in SKILL.md. Borrow the technique, not the content.
+
+${A2UI_SKILL_TECHNIQUES.map(block).join("\n\n")}
+`;
 }
 
 /** references/a2ui-patterns.md: example answers of common shapes. */
@@ -291,8 +336,6 @@ ${fullContract()}
 }
 
 export function buildA2uiSkillMarkdown(versions: { agent: string; webCore: string }): string {
-  const contract = compactContract(fullContract());
-
   return `---
 name: a2ui
 description: Native UI inside Agent Studio portal replies — cards, dashboards, live inputs, charts, comparisons, diagnoses, checklists, calculators, media, modals and forms, composed freely from the A2UI v1.0 catalog. Use only when this turn's runtime context says an A2UI renderer is available.
@@ -332,23 +375,27 @@ ${BUILDING_BLOCKS}
 
 ## Composition techniques
 
-${A2UI_SKILL_TECHNIQUES.map(block).join("\n\n")}
+${A2UI_SKILL_TECHNIQUES.map((item) => `- **${item.title}.** ${item.lead}`).join("\n")}
 
-## More examples
+## Looking things up
 
-In \`references/\` next to this file (read them when useful; the steps above are enough to design):
-- \`a2ui-patterns.md\` — complete answers of common shapes: a verdict with its figures, options compared, a fault diagnosed, checks, a live calculator, parallel ideas, a series, several angles, a spec sheet, a next-step form.
-- \`a2ui-gallery.md\` — the ~40 example cards that ship with A2UI v1.0 (contact card, flight status, music player, validated forms, list templates, modals, dashboards) rewritten for this catalog. Search it for a technique you have not used (e.g. \`grep -n "Shows:.*list template" references/a2ui-gallery.md\`); borrow techniques, not content.
-- \`a2ui-contract.md\` — the contract below with every property note.
+The component index below gives every signature. For the components you pick, get their property notes, how their text renders and worked examples with:
+
+\`\`\`bash
+node <this skill's directory>/scripts/validate-a2ui.mjs --describe Calculator List Modal
+\`\`\`
+
+\`references/\` next to this file holds the same material as documents: \`a2ui-techniques.md\` (the techniques above, worked), \`a2ui-patterns.md\` (complete answers of common shapes), \`a2ui-gallery.md\` (the ~40 example cards that ship with A2UI v1.0, rewritten for this catalog; each lists the techniques it shows) and \`a2ui-contract.md\` (every property note).
 
 ## Writing rules
 
 1. Start each block with \`surface("<short-unique-id>")\` and assign \`root\`. Each block is self-contained: set every value it binds and never update or delete a surface from an earlier reply.
 2. Put data inline (\`Table([...], [[...]])\`) or in the data model (\`$/rows = [...]\` then \`Table([...], $/rows)\`); the data model reads better for longer lists and is required for bindings and templates. Quote map keys that are not plain identifiers — keys that start with a digit or contain spaces or symbols: \`{label: "雅加达", "4G": 120}\`.
-3. In strings write \`\\n\` for a line break; a backslash at the end of a line is not a line continuation. Markdown (links, bold, lists) renders only in body \`Text\`; the \`caption\` variant shows text as-is.
-4. Give every check a message in the user's language, e.g. \`?required("请填写站点")\`.
-5. Media and links: https URLs, or knowledge-base / conversation file paths exactly as in a Markdown image. No other schemes.
-6. Before answering, validate every block and fix every ERROR (it also catches values the renderer would reject). The validator prints DESIGN HINT lines about overused or mismatched forms: apply the ones that fit this content and validate again (do not mention this to the user):
+3. In strings write \`\\n\` for a line break; a backslash at the end of a line is not a line continuation.
+4. Inline Markdown (\*\*bold\*\*, [links](…), \`code\`) renders only in these properties: ${markdownPropertySummary()}. Every other text — titles, labels, units, tags, tab titles, \`Text\` caption — shows as typed, so keep Markdown out of it.
+5. Give every check a message in the user's language, e.g. \`?required("请填写站点")\`.
+6. Media and links: https URLs, or knowledge-base / conversation file paths exactly as in a Markdown image. No other schemes.
+7. Before answering, validate every block and fix every ERROR (it also catches values the renderer would reject). The validator prints DESIGN HINT lines about overused or mismatched forms: apply the ones that fit this content and validate again (do not mention this to the user):
 
    \`\`\`bash
    node <this skill's directory>/scripts/validate-a2ui.mjs - <<'A2UI'
@@ -360,8 +407,8 @@ In \`references/\` next to this file (read them when useful; the steps above are
 
 ## A2UI Express contract
 
-Generated from @a2ui/agent ${versions.agent} and @a2ui/web_core ${versions.webCore} for the full A2UI v1.0 basic catalog plus Agent Studio's components (basic components' notes shortened; full text in references/a2ui-contract.md).
+Generated from @a2ui/agent ${versions.agent} and @a2ui/web_core ${versions.webCore} for the full A2UI v1.0 basic catalog plus Agent Studio's components.
 
-${contract}
+${contractIndex(fullContract())}
 `;
 }

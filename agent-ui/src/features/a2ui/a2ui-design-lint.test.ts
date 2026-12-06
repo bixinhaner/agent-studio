@@ -67,17 +67,31 @@ icon = Icon("no-such-icon")`);
     expect(findings.map((finding) => finding.message).join("\n")).toContain('unknown icon "no-such-icon"');
   });
 
-  it("reports Markdown in Text variants that print it literally", () => {
+  it("reports Markdown in any property the renderer prints as-is, using the rendering table", () => {
     const findings = lint(`surface("m")
+$/rows = [{label: "**带宽**", value: "[规范](https://example.com/spec)"}]
 root = Card(col)
-col = Column([kv, src, ok, note])
-kv = KeyValue([{label: "x", value: "1"}])
+col = Column([kv, src, ok, note, met])
+kv = KeyValue($/rows)
 src = Text("见 [规范](https://example.com/spec)", "caption")
 ok = Text("见 [规范](https://example.com/spec)")
-note = Text("数据截至上周", "caption")`);
+note = Text("数据截至上周", "caption")
+met = Metric("速率", "**1.2 Gbps**")`);
     const errors = findings.filter((finding) => finding.level === "error").map((finding) => finding.message);
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain('Text src: the "caption" variant');
+    expect(errors).toHaveLength(3);
+    expect(errors.join("\n")).toContain("KeyValue kv: items[].label shows text as-is");
+    expect(errors.join("\n")).toContain("Text src: text shows text as-is");
+    expect(errors.join("\n")).toContain("Metric met: value shows text as-is");
+  });
+
+  it("recognises checks and options in Indonesian as well", () => {
+    const text = lint(`surface("i")
+root = Card(col)
+col = Column([tl, tb])
+tl = Timeline([{title: "Periksa GPS"}, {title: "Pastikan transmisi"}, {title: "Cek versi"}])
+tb = Table(["Opsi", "Kecepatan", "Biaya"], [["A", "1", "rendah"], ["B", "2", "tinggi"]])`).map((finding) => finding.message).join("\n");
+    expect(text).toContain("Checklist lets them");
+    expect(text).toContain("Compare shows them side by side");
   });
 
   it("finds the info-Callout ending whatever wraps the column", () => {
@@ -86,5 +100,14 @@ root = Column([s, note])
 s = Summary("可以")
 note = Callout("仅供参考。", "info")`).map((finding) => finding.message).join("\n");
     expect(text).toContain("ends with an info Callout");
+  });
+});
+
+describe("lint lexicon", () => {
+  it("counts CJK characters double so length limits match across languages", async () => {
+    const { displayWidth, numberWithUnitPattern } = await import("./a2ui-lint-lexicon");
+    expect(displayWidth("abc")).toBe(3);
+    expect(displayWidth("基站")).toBe(4);
+    expect("负载 91%，带宽 20 MHz，biaya Rp 5.000".match(numberWithUnitPattern())).toEqual(["91%", "20 MHz", "Rp 5.000"]);
   });
 });

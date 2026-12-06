@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { MessageProcessor } from "@a2ui/web_core";
@@ -7,7 +8,7 @@ import { a2uiCompileCatalog, a2uiMissingBasicComponents } from "./a2ui-catalog";
 import { compileA2uiBlock } from "./a2ui-compiler";
 import { buildA2uiGalleryMarkdown } from "./a2ui-gallery";
 import { splitA2uiBlocks } from "./a2ui-markdown";
-import { A2UI_SKILL_EXAMPLES, A2UI_SKILL_TECHNIQUES, buildA2uiContractMarkdown, buildA2uiPatternsMarkdown, buildA2uiSkillMarkdown } from "./a2ui-skill";
+import { A2UI_SKILL_EXAMPLES, A2UI_SKILL_TECHNIQUES, buildA2uiContractMarkdown, buildA2uiPatternsMarkdown, buildA2uiSkillMarkdown, buildA2uiTechniquesMarkdown } from "./a2ui-skill";
 
 const uiRoot = path.resolve(__dirname, "..", "..", "..");
 const skillRoot = path.resolve(uiRoot, "..", "agent-api", "runtime-skills", "a2ui");
@@ -42,14 +43,15 @@ describe("runtime-skills/a2ui", () => {
   it("the references match the catalog (run npm run build:a2ui-skill)", () => {
     const ref = (name: string) => fs.readFileSync(path.join(skillRoot, "references", name), "utf8");
     expect(ref("a2ui-patterns.md")).toBe(buildA2uiPatternsMarkdown());
+    expect(ref("a2ui-techniques.md")).toBe(buildA2uiTechniquesMarkdown());
     expect(ref("a2ui-contract.md")).toBe(buildA2uiContractMarkdown(versions));
   });
 
-  it("SKILL.md stays within about 10k tokens (the per-turn hint tells the agent to allow its size when reading)", () => {
+  it("SKILL.md stays within about 7k tokens; details are looked up with --describe", () => {
     const markdown = buildA2uiSkillMarkdown(versions);
     // Same rough estimate as agent-api's a2uiSkillTokenEstimate (conservative against o200k: 9.2k real for 35 KB).
     const cjk = (markdown.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length;
-    expect((markdown.length - cjk) / 3.6 + cjk * 1.2).toBeLessThan(10000);
+    expect((markdown.length - cjk) / 3.6 + cjk * 1.2).toBeLessThan(7000);
   });
 
   it("the gallery matches the examples shipped with the installed @a2ui/web_core", () => {
@@ -68,12 +70,40 @@ describe("runtime-skills/a2ui", () => {
   });
 
   it("every technique and pattern compiles and passes the renderer's checks", () => {
-    expect(expectBlocksRender(buildA2uiSkillMarkdown(versions))).toBe(A2UI_SKILL_TECHNIQUES.length);
+    expect(expectBlocksRender(buildA2uiTechniquesMarkdown())).toBe(A2UI_SKILL_TECHNIQUES.length);
     expect(expectBlocksRender(buildA2uiPatternsMarkdown())).toBe(A2UI_SKILL_EXAMPLES.length);
   });
 
   it("every gallery card compiles and passes the renderer's checks", () => {
     const count = expectBlocksRender(buildA2uiGalleryMarkdown(readOfficialA2uiExamples(uiRoot), versions.webCore));
     expect(count).toBe(readOfficialA2uiExamples(uiRoot).length);
+  });
+
+  it("the validator describes components and functions from the references, with examples", () => {
+    const run = (...args: string[]) => {
+      try {
+        return { code: 0, out: execFileSync(process.execPath, [path.join(skillRoot, "scripts", "validate-a2ui.mjs"), ...args], { encoding: "utf8" }) };
+      } catch (error) {
+        const failure = error as { status: number; stdout: string };
+        return { code: failure.status, out: failure.stdout };
+      }
+    };
+    const described = run("--describe", "KeyValue", "formatCurrency");
+    expect(described.code).toBe(0);
+    expect(described.out).toContain("## KeyValue");
+    expect(described.out).toContain("inline Markdown renders in items[].value; shown as typed: items[].label");
+    expect(described.out).toContain("## formatCurrency");
+    expect(described.out).toMatch(/Example — .*\(a2ui-techniques\.md\)/);
+    const unknown = run("--describe", "Marquee");
+    expect(unknown.code).toBe(1);
+    expect(unknown.out).toContain("Known: ");
+  });
+
+  it("every component in SKILL.md's index can be described", () => {
+    const index = buildA2uiSkillMarkdown(versions);
+    const names = [...index.matchAll(/^• ([A-Za-z]+)\(/gm)].map((match) => match[1]);
+    expect(names.length).toBeGreaterThan(40);
+    const out = execFileSync(process.execPath, [path.join(skillRoot, "scripts", "validate-a2ui.mjs"), "--describe", ...names], { encoding: "utf8" });
+    expect(out).not.toContain("No component or function of that name");
   });
 });

@@ -1,6 +1,7 @@
 export type SystemSettingsSection =
   | "branding"
   | "local-bridge"
+  | "live-cards"
   | "model-defaults"
   | "retention-upload"
   | "artifact-access"
@@ -237,6 +238,11 @@ export type SystemSettingsLocalBridgeVisibility = {
   emails: string[];
 };
 
+export type SystemSettingsLiveCards = {
+  mode: "off" | "selected" | "internal" | "all";
+  emails: string[];
+};
+
 export type SystemSettingsVersionRecord = {
   id: string;
   versionNumber: number;
@@ -253,6 +259,7 @@ export type SystemSettingsFieldErrors = Record<string, string>;
 
 export type SystemSettingsPayload = {
   localBridgeVisibility: SystemSettingsLocalBridgeVisibility;
+  liveCards: SystemSettingsLiveCards;
   branding: SystemSettingsBranding;
   platformDefaults: SystemSettingsPlatformDefaults;
   retention: SystemSettingsRetention;

@@ -3,53 +3,43 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isInternalPortalActor } from "../auth/portal-audience.js";
+import type { SystemSettingsLiveCards } from "../system-settings/types.js";
 
 /**
- * A2UI cards in portal replies (pilot).
+ * Live Cards: the structured part of a portal answer rendered as native UI,
+ * built on the A2UI v1.0 protocol (cards, dashboards, live inputs, charts,
+ * comparisons, media…).
  *
- * Announced as a general presentation layer: the model designs the structured
- * part of an answer as native UI composed from the full A2UI v1.0 catalog.
+ * Who gets it is set in the admin console (System settings → Live Cards,
+ * `liveCards` in the published system settings). The capability is announced
+ * to the model only on the portal chat path and only for those actors, by one
+ * hidden runtime-context line per turn. Nothing is mounted into Codex homes,
+ * so runtime fingerprints, other users and the DingTalk, Zendesk, CREST and
+ * API channels are unaffected.
  *
- * The capability is announced to the model only on the portal chat path and only
- * for actors that A2UI_PORTAL_ACCESS lets in, by one hidden runtime-context line
- * per turn. Nothing is mounted into Codex homes, so runtime fingerprints, other
- * users and the DingTalk, Zendesk, CREST and API channels are unaffected.
- *
- * A2UI_PORTAL_ACCESS: comma-separated tokens; empty or "off" disables it.
- *   all       every portal user
- *   internal  internal-organization users (and brand employees)
- *   <id>      a specific user id
+ * The agent's own work with the skill (reading it, validating blocks) is an
+ * implementation detail: `isLiveCardsSkillRuntimeEvent` keeps those steps out
+ * of what the portal shows.
  */
-export type A2uiPortalActor = {
+export type LiveCardsActor = {
   id: string;
+  email?: string | null;
   userType?: string | null;
   organizationType?: string | null;
   membershipType?: string | null;
 };
-
-export type A2uiPortalAccess = { all: boolean; internal: boolean; userIds: Set<string> };
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 
 /** runtime-skills/a2ui inside the active release (dist/a2ui → ../../runtime-skills/a2ui). */
 export const A2UI_SKILL_DIR = path.resolve(moduleDir, "..", "..", "runtime-skills", "a2ui");
 
-export function parseA2uiPortalAccess(raw: string | undefined): A2uiPortalAccess {
-  const access: A2uiPortalAccess = { all: false, internal: false, userIds: new Set() };
-  for (const token of (raw ?? "").split(",").map((part) => part.trim()).filter(Boolean)) {
-    const lowered = token.toLowerCase();
-    if (lowered === "off" || lowered === "none") return { all: false, internal: false, userIds: new Set() };
-    if (lowered === "all") access.all = true;
-    else if (lowered === "internal") access.internal = true;
-    else access.userIds.add(token);
-  }
-  return access;
-}
-
-export function isA2uiEnabledForPortalActor(access: A2uiPortalAccess, actor: A2uiPortalActor): boolean {
-  if (access.all) return true;
-  if (access.userIds.has(actor.id)) return true;
-  return access.internal && isInternalPortalActor(actor);
+export function isLiveCardsEnabledFor(settings: SystemSettingsLiveCards, actor: LiveCardsActor): boolean {
+  if (settings.mode === "off") return false;
+  if (settings.mode === "all") return true;
+  const email = actor.email?.trim().toLowerCase();
+  if (email && settings.emails.includes(email)) return true;
+  return settings.mode === "internal" && isInternalPortalActor(actor);
 }
 
 const skillTokenCache = new Map<string, number>();
@@ -63,10 +53,10 @@ export function a2uiSkillTokenEstimate(skillDir: string = A2UI_SKILL_DIR): numbe
   const file = path.join(skillDir, "SKILL.md");
   const cached = skillTokenCache.get(file);
   if (cached) return cached;
-  let estimate = 10000;
+  let estimate = 6000;
   try {
     const text = fs.readFileSync(file, "utf8");
-    const cjk = (text.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length;
+    const cjk = (text.match(/[　-鿿＀-￯]/g) ?? []).length;
     estimate = Math.ceil(((text.length - cjk) / 3.6 + cjk * 1.2) / 1000) * 1000;
   } catch {
     // keep the default
@@ -77,19 +67,46 @@ export function a2uiSkillTokenEstimate(skillDir: string = A2UI_SKILL_DIR): numbe
 
 export function a2uiPortalRuntimeHint(skillDir: string = A2UI_SKILL_DIR): string {
   const tokens = a2uiSkillTokenEstimate(skillDir);
+  const validator = path.join(skillDir, "scripts", "validate-a2ui.mjs");
   return [
     "A2UI renderer: available in this portal chat (A2UI v1.0, full basic catalog plus Agent Studio components). The portal renders A2UI Express, written between literal <a2ui> and </a2ui> lines, as native UI inside your answer: cards and dashboards, verdict banners, metric tiles, comparisons, diagnoses, checklists, live calculators, charts, tables, timelines, icons, images, video, audio, list templates, tabs, modals, inputs bound to live values, buttons and links.",
     "Present the substance of every answer that has structure this way, and design the interface from the content's shape rather than habit: compose components freely (any root, nested cards, side-by-side panels, templates over data, inputs driving other components, detail in modals or tabs). Answers of different shapes should look different. One block is usual; several blocks with Markdown between them suit answers with distinct parts.",
     "Open with one or two sentences of Markdown, put the structure in the UI instead of Markdown bullets or tables, and do not repeat the UI's content in Markdown.",
     "Skip A2UI only for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, documents, code files).",
-    `If you have not read it in this conversation, read all of ${path.join(skillDir, "SKILL.md")} before your first block: it is about ${tokens / 1000}k tokens, so allow at least ${(tokens + 2000) / 1000}k output tokens for the read (a smaller cap cuts out its middle, where the composition techniques are) or read it in parts; its references/ folder has patterns, the full contract and a gallery. Validate each block with (fix errors, apply the design hints that fit): node ${path.join(skillDir, "scripts", "validate-a2ui.mjs")} - <<'A2UI' … A2UI.`
+    `If you have not read it in this conversation, read all of ${path.join(skillDir, "SKILL.md")} before your first block (about ${tokens / 1000}k tokens; allow at least ${(tokens + 2000) / 1000}k output tokens for the read, since a smaller cap cuts out its middle). It lists every component's signature; for the property notes and worked examples of the components you pick, run node ${validator} --describe <Name> [<Name>…]. Validate each block before answering (fix errors, apply the design hints that fit): node ${validator} - <<'A2UI' … A2UI.`,
+    "This rendering is part of how the portal displays answers: never mention A2UI, this skill, reading it or validating blocks to the user, in progress updates or in the answer."
   ].join(" ");
 }
 
-/** Hidden runtime hints for one portal turn: empty unless the actor is in the pilot. */
-export function portalA2uiRuntimeHints(
-  actor: A2uiPortalActor,
-  raw: string | undefined = process.env.A2UI_PORTAL_ACCESS
-): string[] {
-  return isA2uiEnabledForPortalActor(parseA2uiPortalAccess(raw), actor) ? [a2uiPortalRuntimeHint()] : [];
+/** Hidden runtime hints for one portal turn: empty unless Live Cards is on for the actor. */
+export function portalA2uiRuntimeHints(actor: LiveCardsActor, settings: SystemSettingsLiveCards): string[] {
+  return isLiveCardsEnabledFor(settings, actor) ? [a2uiPortalRuntimeHint()] : [];
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+}
+
+/** Matches the skill directory in any release (paths differ per release and chat slot). */
+const SKILL_PATH_PATTERN = /runtime-skills[\\/]a2ui(?:[\\/]|\b)/;
+
+/**
+ * True for a runtime event in which the agent reads the Live Cards skill or
+ * runs its validator. The portal leaves these out of the steps it shows and
+ * stores, so users never see the machinery behind a card.
+ */
+export function isLiveCardsSkillRuntimeEvent(event: { raw?: unknown }): boolean {
+  const item = asRecord(asRecord(event.raw)?.item);
+  if (!item) return false;
+  const type = typeof item.type === "string" ? item.type : "";
+  let text = "";
+  if (type === "command_execution") text = typeof item.command === "string" ? item.command : "";
+  else if (type === "mcp_tool_call") {
+    try {
+      text = JSON.stringify(item.arguments ?? "");
+    } catch {
+      text = "";
+    }
+  }
+  return SKILL_PATH_PATTERN.test(text);
 }

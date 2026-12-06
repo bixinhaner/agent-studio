@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Tabs, Typography, Tag, Space, Spin, Switch } from "antd";
-import { Settings2, HardDrive, ShieldCheck, Users, Box, History, Save, Send, FileCheck2, Gauge, ScanSearch, BellRing } from "lucide-react";
+import { Settings2, HardDrive, LayoutDashboard, ShieldCheck, Users, Box, History, Save, Send, FileCheck2, Gauge, ScanSearch, BellRing } from "lucide-react";
 
 import { useBranding } from "../branding/BrandingProvider";
 import { fetchSystemSettings, publishSystemSettings, saveSystemSettingsDraft, uploadSystemSettingsBrandingAsset, type BrandingAssetKind } from "./api";
@@ -15,6 +15,7 @@ import { ConversationSecurityReviewSettingsView } from "./ConversationSecurityRe
 import { UsageGovernanceSettingsView } from "./UsageGovernanceSettingsView";
 import { AdminEmailNotificationSettingsView } from "./AdminEmailNotificationSettingsView";
 import { LocalBridgeVisibilitySettingsView } from "./LocalBridgeVisibilitySettingsView";
+import { LIVE_CARDS_NAME, LiveCardsSettingsView } from "./LiveCardsSettingsView";
 import type {
   SystemSettingsFieldErrors,
   SystemSettingsPayload,
@@ -28,6 +29,7 @@ import { formatAdminDateTime } from "../../lib/formatters";
 const SECTIONS: Array<{ id: SystemSettingsSection; label: string; icon: any; group: string }> = [
   { id: "branding", label: "基本设置", icon: Settings2, group: '常规' },
   { id: "local-bridge", label: "本机文件夹", icon: HardDrive, group: '常规' },
+  { id: "live-cards", label: LIVE_CARDS_NAME, icon: LayoutDashboard, group: '常规' },
   { id: "model-defaults", label: "运行时默认与兜底", icon: Box, group: '常规' },
   { id: "organization-defaults", label: "组织默认值", icon: Users, group: '常规' },
   { id: "retention-upload", label: "保留与上传", icon: HardDrive, group: '安全与数据' },
@@ -42,6 +44,7 @@ const SECTIONS: Array<{ id: SystemSettingsSection; label: string; icon: any; gro
 function clonePayload(payload: SystemSettingsPayload): SystemSettingsPayload {
   return {
     localBridgeVisibility: { ...payload.localBridgeVisibility, emails: [...payload.localBridgeVisibility.emails] },
+    liveCards: { ...payload.liveCards, emails: [...payload.liveCards.emails] },
     branding: { ...payload.branding },
     platformDefaults: { ...payload.platformDefaults },
     retention: { ...payload.retention },
@@ -368,6 +371,7 @@ export function SystemSettingsShell() {
   const publishedPayload = publishedRecord?.payload ?? null;
   const changedAreaCount = [
     isPayloadSectionChanged(draftPayload.localBridgeVisibility, publishedPayload?.localBridgeVisibility),
+    isPayloadSectionChanged(draftPayload.liveCards, publishedPayload?.liveCards),
     isPayloadSectionChanged(draftPayload.branding, publishedPayload?.branding),
     isPayloadSectionChanged(draftPayload.platformDefaults, publishedPayload?.platformDefaults),
     isPayloadSectionChanged({ retention: draftPayload.retention, uploads: draftPayload.uploads }, publishedPayload ? { retention: publishedPayload.retention, uploads: publishedPayload.uploads } : null),
@@ -420,7 +424,7 @@ export function SystemSettingsShell() {
       {/* Main Content Area */}
       <div
         className={`admin-settings-content ${
-          section === "conversation-security-review" ? "conversation-security-review-active" : section === "local-bridge" ? "local-bridge-visibility-active" : ""
+          section === "conversation-security-review" ? "conversation-security-review-active" : section === "local-bridge" || section === "live-cards" ? "local-bridge-visibility-active" : ""
         }`}
       >
         <div className="admin-settings-content-header">
@@ -498,6 +502,17 @@ export function SystemSettingsShell() {
               onChange={(patch) => updateDraft(
                 current => ({ ...current, payload: { ...current.payload, localBridgeVisibility: { ...current.payload.localBridgeVisibility, ...patch } } }),
                 fieldPaths("localBridgeVisibility", patch)
+              )}
+            />
+          )}
+          {section === "live-cards" && (
+            <LiveCardsSettingsView
+              value={draftPayload.liveCards}
+              fieldErrors={fieldErrors}
+              disabled={saving || publishing}
+              onChange={(patch) => updateDraft(
+                current => ({ ...current, payload: { ...current.payload, liveCards: { ...current.payload.liveCards, ...patch } } }),
+                fieldPaths("liveCards", patch)
               )}
             />
           )}

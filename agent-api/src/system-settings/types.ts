@@ -309,6 +309,21 @@ export const systemSettingsLocalBridgeVisibilitySchema = z.object({
     .max(500).transform(values => [...new Set(values)])
 }).strict();
 
+/**
+ * Live Cards: structured parts of portal answers rendered as native UI
+ * (A2UI v1.0). Controls who the capability is announced to; cards already in
+ * a conversation keep rendering for everyone who can open it.
+ *   off       nobody
+ *   selected  only the listed login emails
+ *   internal  internal-organization users and brand employees, plus the listed emails
+ *   all       every portal user
+ */
+export const systemSettingsLiveCardsSchema = z.object({
+  mode: z.enum(["off", "selected", "internal", "all"]),
+  emails: z.array(z.string().trim().email().transform(value => value.toLowerCase()))
+    .max(500).transform(values => [...new Set(values)])
+}).strict();
+
 export const systemSettingsBehaviorSchema = z.object({
   markdown: z.string().trim().min(1),
   portalWelcomeMessageDesktop: z.string().trim().min(1),
@@ -379,6 +394,7 @@ export const systemSettingsPayloadSchema = z
     pythonRuntime: systemSettingsPythonRuntimeSchema,
     adminEmailNotifications: systemSettingsAdminEmailNotificationsSchema,
     localBridgeVisibility: systemSettingsLocalBridgeVisibilitySchema,
+    liveCards: systemSettingsLiveCardsSchema,
     behavior: systemSettingsBehaviorSchema
   })
   .strict();
@@ -432,6 +448,7 @@ export const systemSettingsPayloadPatchSchema = z
     pythonRuntime: systemSettingsPythonRuntimePatchSchema.optional(),
     adminEmailNotifications: systemSettingsAdminEmailNotificationsPatchSchema.optional(),
     localBridgeVisibility: systemSettingsLocalBridgeVisibilitySchema.partial().optional(),
+    liveCards: systemSettingsLiveCardsSchema.partial().optional(),
     behavior: systemSettingsBehaviorPatchSchema.optional()
   })
   .strict();
@@ -455,6 +472,7 @@ export type SystemSettingsAdminEmailNotifications = z.infer<typeof systemSetting
 export type SystemSettingsAnswerFeedback = z.infer<typeof systemSettingsAnswerFeedbackSchema>;
 export type SystemSettingsBehavior = z.infer<typeof systemSettingsBehaviorSchema>;
 export type SystemSettingsLocalBridgeVisibility = z.infer<typeof systemSettingsLocalBridgeVisibilitySchema>;
+export type SystemSettingsLiveCards = z.infer<typeof systemSettingsLiveCardsSchema>;
 export type SystemSettingsPortalWelcomeSuggestion = SystemSettingsBehavior["portalWelcomeSuggestions"][number];
 export type SystemSettingsPayload = z.infer<typeof systemSettingsPayloadSchema>;
 export type SystemSettingsPayloadPatch = z.infer<typeof systemSettingsPayloadPatchSchema>;
@@ -712,6 +730,8 @@ export const DEFAULT_SYSTEM_SETTINGS_PAYLOAD = {
   },
   // 保留已上线的试用范围；管理员可在后台修改并发布。
   localBridgeVisibility: { mode: "selected", emails: ["like@baicells.com"] },
+  // Live Cards 保留试点范围（原 A2UI_PORTAL_ACCESS）；管理员可在后台修改并发布。
+  liveCards: { mode: "selected", emails: ["like@baicells.com"] },
   behavior: {
     markdown: "## Platform Behavior\n\nDetailed guidance for admins and users.",
     portalWelcomeMessageDesktop: "Hello, I'm your {{assistantName}}. Ask about products, versions, deployment, alarms, or troubleshooting.",

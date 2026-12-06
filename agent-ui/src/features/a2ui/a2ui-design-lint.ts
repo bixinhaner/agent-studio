@@ -2,6 +2,8 @@ import { buildCalculatorModel } from "./a2ui-formula";
 import { portalIconName } from "./a2ui-portal-components";
 import { resolve } from "./a2ui-plain-text";
 import { hasEscapedLineBreak } from "./a2ui-text";
+import { CALCULATE_WORDS, CHECK_WORDS, displayWidth, lexiconPattern, numberWithUnitPattern, OPTION_WORDS } from "./a2ui-lint-lexicon";
+import { textLeaves, textPropertyKey, textRenderingOf, type A2uiComponentNode } from "./a2ui-text-rendering";
 
 /**
  * Design checks for a compiled card, run by the validator the model calls
@@ -14,12 +16,14 @@ export type DesignFinding = { level: "error" | "hint"; message: string };
 
 type Node = Record<string, unknown> & { id: string; component: string };
 
-const NUMBER_WITH_UNIT = /[-+]?\d+(?:\.\d+)?\s*(?:%|dB[mi]?|MHz|GHz|kHz|Mbps|Gbps|kbps|ms|km|m²|㎡|平方米|平|米|m\b|W\b|kW|V\b|A\b|台|个|次|天|小时|分钟|秒|元|万元|亿|GB|TB|核|kg|℃)/gi;
-const CHECK_WORDS = /检查|确认|核对|验证|check|verify|confirm|ensure/i;
-const OPTION_HEADER = /方案|选项|型号|产品|机型|套餐|版本|option|model|plan|product/i;
-/** Markdown that a non-body Text variant would print literally: links, bold, inline code, list or heading markers. */
-const MARKDOWN_SYNTAX = /\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|^\s*(?:[-*+]|\d+\.|#{1,6})\s/m;
-const CALC_WORDS =/计算|估算|算一下|calculate|compute|estimate/i;
+const NUMBER_WITH_UNIT = numberWithUnitPattern();
+const CHECK = lexiconPattern(CHECK_WORDS);
+const OPTION_HEADER = lexiconPattern(OPTION_WORDS);
+const CALCULATE = lexiconPattern(CALCULATE_WORDS);
+/** Inline Markdown that a plain-text property would print as raw symbols: links, bold, inline code. */
+const INLINE_MARKDOWN = /\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`/;
+/** Prose longer than this (CJK counted double) belongs outside the card. */
+const LONG_TEXT_WIDTH = 520;
 
 function str(value: unknown): string {
   if (value === undefined || value === null) return "";
@@ -108,7 +112,7 @@ export function lintA2uiSurface(components: Node[], dataModel: unknown): DesignF
       case "Timeline": {
         const items = Array.isArray(p.items) ? (p.items as Record<string, unknown>[]) : [];
         const plain = items.every((item) => !item?.status && !item?.time);
-        const checks = items.filter((item) => CHECK_WORDS.test(str(item?.title))).length;
+        const checks = items.filter((item) => CHECK.test(str(item?.title))).length;
         if (items.length >= 3 && plain && checks >= Math.ceil(items.length / 2)) {
           hint(`Timeline ${node.id}: these are checks the user ticks off; Checklist lets them do that (critical: true for must-pass items).`);
         }
@@ -116,15 +120,25 @@ export function lintA2uiSurface(components: Node[], dataModel: unknown): DesignF
       }
       case "Text": {
         const value = str(p.text);
-        const variant = str(p.variant) || "body";
-        if (variant !== "body" && MARKDOWN_SYNTAX.test(value)) {
-          error(`Text ${node.id}: the "${variant}" variant shows its text as-is, so the Markdown in it appears as raw symbols. Use the body variant (default) for links, bold or lists, or remove the Markdown.`);
-        }
-        if (!value.trimStart().startsWith("#") && value.length > 260) {
+        if (!value.trimStart().startsWith("#") && displayWidth(value) > LONG_TEXT_WIDTH) {
           hint(`Text ${node.id}: ${value.length} characters of prose inside the card; shorten it, split it into components, or move it to the Markdown around the card.`);
         }
         break;
       }
+    }
+  }
+
+  // Markdown in a property the renderer prints as-is shows up as raw symbols.
+  const ids = new Set(components.map((component) => component.id));
+  for (const node of components) {
+    const resolved = { ...props(node), id: node.id, component: node.component } as A2uiComponentNode;
+    const raw = new Set<string>();
+    for (const leaf of textLeaves(resolved, ids)) {
+      const key = textPropertyKey(resolved, leaf.path);
+      if (textRenderingOf(key) === "plain" && INLINE_MARKDOWN.test(leaf.value)) raw.add(key.replace(/^[^.]+\./, ""));
+    }
+    if (raw.size) {
+      error(`${node.component} ${node.id}: ${[...raw].join(", ")} ${raw.size > 1 ? "show" : "shows"} text as-is, so the Markdown in it appears as raw symbols (links, ** or backticks). Remove the Markdown there, or move the linked or bold text into a property or Text that renders Markdown.`);
     }
   }
 
@@ -147,7 +161,7 @@ export function lintA2uiSurface(components: Node[], dataModel: unknown): DesignF
     hint(`The card states ${numberMentions!.length} figures (${numberMentions!.slice(0, 3).join(", ")}…) inside text; if the answer turns on them, lead with a Summary or a Row of Metric tiles.`);
   }
 
-  const askedToCalculate = components.some((component) => component.component === "Button" && CALC_WORDS.test(JSON.stringify(component)));
+  const askedToCalculate = components.some((component) => component.component === "Button" && CALCULATE.test(JSON.stringify(component)));
   if (askedToCalculate && types.has("TextField") && !types.has("Calculator")) {
     hint("The form only collects numbers to send back for a calculation; if you know the formula, a Calculator computes it live in the card instead.");
   }

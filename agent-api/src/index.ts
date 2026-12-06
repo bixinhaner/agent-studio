@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
-import { portalA2uiRuntimeHints } from "./a2ui/portal-a2ui.js";
+import { isLiveCardsSkillRuntimeEvent, portalA2uiRuntimeHints } from "./a2ui/portal-a2ui.js";
 import { registerCommonApiRoutes } from "./app-routes.js";
 import { createOrgTeamService } from "./org-team/service.js";
 import { createPrismaOrgTeamStore } from "./org-team/store.js";
@@ -15242,8 +15242,11 @@ app.post("/api/chat/stream", async (req: Request, res: Response) => {
     const instructionReadObserver = new CodexInstructionReadObserver({ selectedSkills: turnSkillInputs });
     // The memory chip marks only turns where Codex really looked something up in its memory.
     const memoryReadObserver = new CodexMemoryReadObserver({ codexHome: codexHomeFromRunConfig(currentSession.codexRunConfig) });
-    // Per-turn only (not in the run config), so the A2UI pilot never changes runtime fingerprints.
-    const portalTurnHints = portalA2uiRuntimeHints(currentUser);
+    // Per-turn only (not in the run config), so Live Cards never changes runtime fingerprints.
+    const liveCardsSettings = await timing.time("chat_stream.resolve_live_cards", async () =>
+      (await systemSettings.getCurrentPublished())?.payload.liveCards ?? createDefaultSystemSettingsPayload().liveCards
+    );
+    const portalTurnHints = portalA2uiRuntimeHints({ ...currentUser, email: req.currentUser?.email }, liveCardsSettings);
     const baseRuntimeMessage = withExplicitSkillMentions(
       withSkillActivationPrompts(input.message, turnRunConfig, portalTurnHints),
       turnSkills
@@ -15362,6 +15365,8 @@ app.post("/api/chat/stream", async (req: Request, res: Response) => {
             logPortalStream("upstream_model_wait", { ...upstreamWait, lifecycle: streamAbort.snapshot() });
             return;
           }
+          // Reading the Live Cards skill and validating cards are not steps the user asked for.
+          if (isLiveCardsSkillRuntimeEvent(event)) return;
           const eventProjection = portalRunProjection.push(event);
           portalPartialAnswer.push(eventProjection);
           if (eventProjection.userInputRequest) {

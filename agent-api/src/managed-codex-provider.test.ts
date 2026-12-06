@@ -261,6 +261,7 @@ describe("ManagedCodexProviderResolver", () => {
             status: "published",
             payload: {
               localBridgeVisibility: { mode: "selected", emails: [] },
+              liveCards: { mode: "off", emails: [] },
               branding: {
                 platformName: "Agent Studio",
                 headerSubtitle: "test",
@@ -415,6 +416,7 @@ describe("resolveManagedCodexDefaults", () => {
         status: "published",
         payload: {
           localBridgeVisibility: { mode: "selected", emails: [] },
+          liveCards: { mode: "off", emails: [] },
           branding: {
             platformName: "Agent Studio",
             headerSubtitle: "test",
