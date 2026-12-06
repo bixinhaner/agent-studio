@@ -124,3 +124,18 @@
   color: var(--portal-text-2, #6b7280);
   font-size: 12px;
 }
+
+/*
+ * The basic catalog evaluates checks on first render, so an untouched form
+ * would open with every required field in red. Keep a field quiet while it is
+ * still empty (placeholder showing); the error shows once the user types a
+ * value that fails. Checks never block the card's buttons.
+ */
+.a2ui-block a2ui-basic-textfield:has(:is(input, textarea):placeholder-shown) .a2ui-validation-errors {
+  display: none;
+}
+
+.a2ui-block :is(input, textarea).a2ui-invalid:placeholder-shown {
+  border-color: var(--a2ui-color-border);
+  outline-color: var(--a2ui-color-border);
+}

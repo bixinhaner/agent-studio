@@ -28,8 +28,9 @@ Do not use a card for plain explanations, long tables (use a Markdown table), co
 4. Buttons use `Event(name, {context}, userMessage=...)`. When the user clicks, the portal drafts `userMessage` into the user's message box; the user reviews it and sends it. Write `userMessage` as the complete first-person request the user would send next, and bring form values into it with `formatString`, for example `userMessage=formatString("请按 ${/form/site} 站点、${/form/days} 天生成巡检计划")`. For several lines write `\n` inside the string; a backslash at the end of a line is not a line continuation.
 5. Only these components exist: Text, Row, Column, List, Card, Tabs, Modal, Divider, Button, TextField, CheckBox, ChoicePicker, Slider, DateTimeInput. openUrl is not available, and there are no images, icons, video or audio.
 6. `Text` renders Markdown: write headings as `Text("### 标题")` and emphasis as `**粗体**`. Its variant may only be `caption` or `body`.
-7. Never put secrets, tokens, internal file paths or other users' data in a card.
-8. Before answering, validate the block and fix every error it reports (do not mention this to the user):
+7. Give every check a message in the user's language, for example `?required("请填写站点")`; without one the user sees the English default. Checks only mark fields; they never block a button, so keep them for fields the next step truly needs.
+8. Never put secrets, tokens, internal file paths or other users' data in a card.
+9. Before answering, validate the block and fix every error it reports (do not mention this to the user):
 
    ```bash
    node <this skill's directory>/scripts/validate-a2ui.mjs - <<'A2UI'
