@@ -205,4 +205,11 @@ calc = Calculator([{key: "p", label: "功率", value: 10, min: 0, max: 20, step:
     const { PORTAL_ICON_NAMES } = await import("./a2ui-portal-components");
     expect([...HIGHLIGHT_ICON_NAMES].sort()).toEqual([...PORTAL_ICON_NAMES].sort());
   });
+
+  it("renders a double-escaped line break in Text as a real break", async () => {
+    const view = render(<A2uiBlock code={'surface("t")\nroot = Card(Text("**第一段**\\\\n第二段"))'} complete mode="readonly" />);
+    await waitFor(() => expect(view.container.querySelector(".a2ui-markdown")).not.toBeNull(), { timeout: 5000 });
+    expect(view.container.textContent).not.toContain("\\n");
+    expect(view.container.textContent).toContain("第二段");
+  });
 });

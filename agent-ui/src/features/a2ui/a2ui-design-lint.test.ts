@@ -46,6 +46,11 @@ go = Button(Text("计算"), "primary", Event("calc", {}, userMessage="帮我计�
     expect(text).toContain("a Calculator computes it live");
   });
 
+  it("flags double-escaped line breaks", () => {
+    const text = lint('surface("n")\nroot = Card(col)\ncol = Column([a, b])\na = Text("**标题**\\\\n正文")\nb = KeyValue([{label: "x", value: "1"}])').map((finding) => finding.message).join("\n");
+    expect(text).toContain("a: a string contains a literal");
+  });
+
   it("reports broken calculators and web images as errors", () => {
     const findings = lint(`surface("z")
 root = Card(col)

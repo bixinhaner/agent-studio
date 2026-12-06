@@ -7,13 +7,14 @@ import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
 import { derivePortalCatalog } from "./a2ui-catalog";
 import { compileA2uiBlock } from "./a2ui-compiler";
 import { portalComponentImplementations } from "./a2ui-portal-renderers";
+import { fixEscapedLineBreaks } from "./a2ui-text";
 
 export type A2uiActionHandler = (action: ActionPayload) => void;
 
 function A2uiMarkdown({ markdown }: MarkdownComponentProps) {
   return (
     <span className="a2ui-markdown">
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>{fixEscapedLineBreaks(markdown)}</ReactMarkdown>
     </span>
   );
 }

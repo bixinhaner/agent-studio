@@ -1,6 +1,7 @@
 import { buildCalculatorModel } from "./a2ui-formula";
 import { PORTAL_ICON_NAMES } from "./a2ui-portal-components";
 import { resolve } from "./a2ui-plain-text";
+import { hasEscapedLineBreak } from "./a2ui-text";
 
 /**
  * Design checks for a compiled card, run by the validator the model calls
@@ -111,6 +112,11 @@ export function lintA2uiSurface(components: Node[], dataModel: unknown): DesignF
         break;
       }
     }
+  }
+
+  const escaped = components.filter((component) => component.component !== "CodeBlock" && textOf(props(component)).some(hasEscapedLineBreak));
+  if (escaped.length) {
+    hint(`${escaped.map((component) => component.id).join(", ")}: a string contains a literal \\n (double-escaped). Write a single \\n inside the quotes for a line break.`);
   }
 
   if (count("Callout") > 1) hint(`${count("Callout")} Callouts: keep one for the real caveat; fold the rest into the components they qualify.`);

@@ -101,6 +101,7 @@ import type { ComponentApi } from "@a2ui/web_core/catalog";
 import { portalComponentApis } from "./a2ui-catalog";
 import { buildCalculatorModel, evaluateCalculator, formatCalculatorValue } from "./a2ui-formula";
 import { A2uiImageResolverContext } from "./a2ui-image-context";
+import { fixEscapedLineBreaks } from "./a2ui-text";
 import { PORTAL_LIKELIHOODS, type PortalA2uiComponentName } from "./a2ui-portal-components";
 import "./a2ui-components.css";
 
@@ -164,7 +165,7 @@ const inlineMarkdownComponents = {
 
 /** Inline Markdown (bold, code, links) for short cells and labels. */
 function InlineMarkdown({ value }: { value: unknown }) {
-  const source = text(value);
+  const source = fixEscapedLineBreaks(text(value));
   if (!source) return null;
   if (!/[*_`[~]/.test(source)) return <>{source}</>;
   return (
@@ -180,7 +181,7 @@ function InlineMarkdown({ value }: { value: unknown }) {
 }
 
 function BlockMarkdown({ value }: { value: unknown }) {
-  const source = text(value);
+  const source = fixEscapedLineBreaks(text(value));
   if (!source) return null;
   return (
     <div className="a2ui-markdown">

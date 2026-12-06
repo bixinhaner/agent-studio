@@ -1,5 +1,6 @@
 import { compileA2uiBlock } from "./a2ui-compiler";
 import { splitA2uiBlocks } from "./a2ui-markdown";
+import { fixEscapedLineBreaks } from "./a2ui-text";
 
 /*
  * Plain Markdown for copying a reply: every A2UI card becomes the text,
@@ -99,7 +100,7 @@ function renderSurface(components: Node[], data: unknown): string {
     const props = resolve(node, scope) as Record<string, unknown>;
     switch (node.component) {
       case "Text":
-        return str(props.text);
+        return fixEscapedLineBreaks(str(props.text));
       case "Card":
       case "Modal":
         return renderId(str(props.child ?? props.content), scope, depth);
