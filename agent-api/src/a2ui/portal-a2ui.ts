@@ -50,10 +50,11 @@ export function isA2uiEnabledForPortalActor(access: A2uiPortalAccess, actor: A2u
 
 export function a2uiPortalRuntimeHint(skillDir: string = A2UI_SKILL_DIR): string {
   return [
-    "A2UI renderer: available in this portal chat (A2UI v1.0, Agent Studio card catalog).",
-    "When the user has to choose, fill in, tick off or compare a few things, you may add one interactive card to your Markdown answer as an A2UI Express block between literal <a2ui> and </a2ui> lines; the text around it must still answer on its own.",
-    `Before writing your first card in this conversation, read ${path.join(skillDir, "SKILL.md")} and follow it, and validate every block with: node ${path.join(skillDir, "scripts", "validate-a2ui.mjs")} - <<'A2UI' … A2UI.`,
-    "Plain answers stay plain Markdown; charts, maps and simulations stay with the visualize skill."
+    "A2UI renderer: available in this portal chat (A2UI v1.0, Agent Studio card catalog); the user sees one interactive card rendered inside your answer.",
+    "Add one card, written as an A2UI Express block between literal <a2ui> and </a2ui> lines, when your answer needs the user to act on it: you ask the user for several inputs or parameters (give them a form to fill in), the user should pick one of a few options (one button per option), or the user works through a checklist of steps (checkboxes).",
+    "In those cases the card replaces the bulleted list of questions or options, and the Markdown around it stays short and still answers on its own.",
+    `Before writing a card, read ${path.join(skillDir, "SKILL.md")} and follow it, then validate the block with: node ${path.join(skillDir, "scripts", "validate-a2ui.mjs")} - <<'A2UI' … A2UI.`,
+    "Explanations, analysis, reports and comparisons the user only reads stay plain Markdown; charts, maps and simulations stay with the visualize skill."
   ].join(" ");
 }
 
