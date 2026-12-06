@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { createA2uiExpressFormat } from "../../src/features/a2ui/a2ui-catalog";
+import { lintA2uiSurface } from "../../src/features/a2ui/a2ui-design-lint";
 
 /**
  * Validates A2UI Express before it goes into a portal reply.
@@ -44,7 +45,19 @@ function main(): number {
       const messages = parser.compile(block.trim(), true) as Array<Record<string, any>>;
       const components = messages.flatMap((message) => message.createSurface?.components ?? message.updateComponents?.components ?? []);
       const types = [...new Set(components.map((component: { component: string }) => component.component))];
-      console.log(`OK block ${index + 1}: ${messages.length} message(s), ${components.length} component(s) [${types.join(", ")}]`);
+      const findings = messages.flatMap((message) =>
+        message.createSurface ? lintA2uiSurface(message.createSurface.components ?? [], message.createSurface.dataModel ?? {}) : []
+      );
+      const errors = findings.filter((finding) => finding.level === "error");
+      const hints = findings.filter((finding) => finding.level === "hint");
+      if (errors.length) {
+        failed += 1;
+        errors.forEach((finding) => console.error(`ERROR block ${index + 1}: ${finding.message}`));
+      } else {
+        console.log(`OK block ${index + 1}: ${messages.length} message(s), ${components.length} component(s) [${types.join(", ")}]`);
+      }
+      hints.forEach((finding) => console.log(`DESIGN HINT block ${index + 1}: ${finding.message}`));
+      if (hints.length) console.log("Apply the hints that fit this content (they are not errors); ignore any that do not.");
     } catch (error) {
       failed += 1;
       console.error(`ERROR block ${index + 1}: ${errorText(error)}`);

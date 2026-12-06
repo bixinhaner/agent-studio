@@ -3,19 +3,41 @@ import { A2UI_SKILL_EXAMPLES } from "./a2ui-skill";
 import { a2uiBlockToMarkdown, replaceA2uiBlocksWithMarkdown } from "./a2ui-plain-text";
 
 describe("A2UI cards as copied Markdown", () => {
-  it("turns tables, timelines, metrics and callouts into Markdown and drops buttons", () => {
-    const [choice, debug, kpi] = A2UI_SKILL_EXAMPLES;
-    const choiceText = a2uiBlockToMarkdown(choice.code);
-    expect(choiceText).toContain("| 方案 | 下行峰值 | 单站成本 | 适合 |");
-    expect(choiceText).toContain("| **4T4R** | ≈ 1.2 Gbps | 高约 35% | 高话务、容量为主 |");
-    expect(choiceText).toContain("> 若站点上行受限");
-    expect(choiceText).not.toContain("出配置");
-    const debugText = a2uiBlockToMarkdown(debug.code);
-    expect(debugText).toContain("1. [进行中] **看告警**：OMC 中筛选");
-    expect(debugText).toContain("```bash\nping -c 100 <MME地址>\n```");
-    const kpiText = a2uiBlockToMarkdown(kpi.code);
-    expect(kpiText).toContain("- **接通率**：99.2%（+0.3%）");
-    expect(kpiText).toContain("| 第3周 | 0.51 | 1.4 |");
+  const pattern = (title: string) => A2UI_SKILL_EXAMPLES.find((example) => example.title === title)!.code;
+
+  it("turns every component into readable Markdown and drops inputs and buttons", () => {
+    const verdict = a2uiBlockToMarkdown(pattern("A verdict and the numbers behind it"));
+    expect(verdict).toContain("**最多直连 4 台 RRU**");
+    expect(verdict).toContain("- **前传光口**：4 个 10GE SFP+");
+    expect(verdict).toContain("- **未给出**：典型功耗");
+
+    const choice = a2uiBlockToMarkdown(pattern("Choosing between options"));
+    expect(choice).toContain("|  | 2T2R | 4T4R（推荐） |");
+    expect(choice).toContain("| 下行峰值 | ≈ 600 Mbps | ≈ 1.2 Gbps |");
+    expect(choice).toContain("  - ✗ 功耗和重量更高");
+
+    const diagnosis = a2uiBlockToMarkdown(pattern("Why something fails"));
+    expect(diagnosis).toContain("1. **TR-069 ACS 地址或端口错误**（可能性高）");
+    expect(diagnosis).toContain("   - 怎么处理：放通对应端口。");
+
+    const checks = a2uiBlockToMarkdown(pattern("Checks to work through"));
+    expect(checks).toContain("- [ ] 确认维护窗口（关键）：切换会造成 OMC 短暂中断。");
+    expect(checks).toContain("> 出现双主时立即停止演练");
+
+    const calc = a2uiBlockToMarkdown(pattern("Calculating or estimating"));
+    expect(calc).toContain("- 发射功率：43 dBm");
+    expect(calc).toContain("- 估算覆盖半径 = `10 ^ ((mapl - 32.45 - 20 * log10(f)) / (10 * n))`（km）");
+
+    const kpi = a2uiBlockToMarkdown(pattern("Numbers over time or by category"));
+    expect(kpi).toContain("- **接通率**：99.2%（+0.3%）");
+    expect(kpi).toContain("| 第3周 | 0.51 | 1.4 |");
+
+    const tabs = a2uiBlockToMarkdown(pattern("One topic, several angles"));
+    expect(tabs).toContain("**演进**");
+    expect(tabs).toContain("- **全球无缝覆盖**");
+
+    expect(a2uiBlockToMarkdown(pattern("A device and its specs"))).toContain("（图：Nova 233 前面板）");
+    expect(a2uiBlockToMarkdown(pattern("The user decides the next step"))).not.toContain("出方案");
   });
 
   it("resolves template lists and keeps the reply text around the card", () => {

@@ -17,8 +17,10 @@ import { codexFileCitationPreviewPath, parseCodexFileCitationHref } from "../mar
 import { usePortalI18n } from "./i18n";
 import { classifyAssistantLinkHref } from "./assistant-link-behavior";
 import {
+  IMAGE_FILE_EXTENSIONS,
   buildAssistantContentFileUrl,
   derivePreviewPathWithLabelAnchor,
+  fileExtensionFromPreviewPath,
   flattenNodeText,
   isLikelyHttpUrl,
   normalizeMarkdownAssetTarget,
@@ -277,9 +279,27 @@ export function AssistantMarkdownLink(props: {
   );
 }
 
+/**
+ * A card `Figure` loads only what a Markdown image in the same reply could:
+ * knowledge-base and conversation image files, never web URLs.
+ */
+function useA2uiImageResolver() {
+  const activeThreadId = useContext(ActiveThreadIdContext);
+  const messagePart = useMessagePartText();
+  return useCallback(
+    (src: string) => {
+      const previewPath = resolveAssistantMarkdownImagePreviewPath({ src, messageText: messagePart.text });
+      if (!previewPath || !IMAGE_FILE_EXTENSIONS.has(fileExtensionFromPreviewPath(previewPath))) return null;
+      return buildAssistantContentFileUrl(previewPath, activeThreadId);
+    },
+    [activeThreadId, messagePart.text]
+  );
+}
+
 function PortalA2uiBlock(props: { code: string; complete: boolean }) {
   const { draft, notice } = useComposerFollowUpDraft();
-  return <A2uiBlock code={props.code} complete={props.complete} mode="interactive" onFollowUp={draft} notice={notice} />;
+  const resolveImage = useA2uiImageResolver();
+  return <A2uiBlock code={props.code} complete={props.complete} mode="interactive" onFollowUp={draft} notice={notice} resolveImage={resolveImage} />;
 }
 
 function EmptyA2uiCodeHeader() {

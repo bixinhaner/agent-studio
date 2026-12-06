@@ -1,5 +1,83 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  Activity,
+  Award,
+  Battery,
+  Book,
+  Bot,
+  Brain,
+  Building2,
+  Cable,
+  Calculator as CalculatorIcon,
+  Calendar,
+  Camera,
+  Car,
+  ChartLine,
+  CircleAlert,
+  CircleDashed,
+  Clock,
+  Cloud,
+  Code,
+  Coins,
+  Cpu,
+  Database,
+  DollarSign,
+  Eye,
+  Factory,
+  FileText,
+  Flag,
+  Gamepad2,
+  Gauge,
+  Globe,
+  GraduationCap,
+  Handshake,
+  HardDrive,
+  Heart,
+  House,
+  ImageOff,
+  Key,
+  Landmark,
+  Laptop,
+  Layers,
+  Leaf,
+  Lock,
+  Map as MapIcon,
+  MapPin,
+  MessageSquare,
+  Network,
+  Package,
+  Phone,
+  PiggyBank,
+  Plane,
+  RadioTower,
+  Rocket,
+  RotateCcw,
+  Router,
+  Satellite,
+  Scale,
+  Search,
+  Server,
+  Settings,
+  Shield,
+  ShieldCheck,
+  ShoppingCart,
+  Signal,
+  Smartphone,
+  Stethoscope,
+  Target,
+  Terminal,
+  Thermometer,
+  Timer,
+  TrendingDown,
+  TrendingUp,
+  Truck,
+  User,
+  Users,
+  Video,
+  Wifi,
+  Wrench,
+  Zap,
+  Bug,
   ArrowDownRight,
   ArrowUpRight,
   ChartColumn,
@@ -21,7 +99,9 @@ import remarkGfm from "remark-gfm";
 import { createComponentImplementation, type ReactA2uiComponentProps } from "@a2ui/react";
 import type { ComponentApi } from "@a2ui/web_core/catalog";
 import { portalComponentApis } from "./a2ui-catalog";
-import type { PortalA2uiComponentName } from "./a2ui-portal-components";
+import { buildCalculatorModel, evaluateCalculator, formatCalculatorValue } from "./a2ui-formula";
+import { A2uiImageResolverContext } from "./a2ui-image-context";
+import { PORTAL_LIKELIHOODS, type PortalA2uiComponentName } from "./a2ui-portal-components";
 import "./a2ui-components.css";
 
 /*
@@ -885,6 +965,550 @@ function CollapsibleView({ props, buildChild }: RendererProps) {
   );
 }
 
+
+// ---------------------------------------------------------------- Summary
+
+function SummaryView({ props }: RendererProps) {
+  const tone: Tone = oneOf(props.tone, TONES, "brand");
+  const Icon = tone === "brand" || tone === "neutral" ? Sparkles : TONE_ICON[tone];
+  const tags = list(props.tags).map(text).filter(Boolean).slice(0, 6);
+  return (
+    <section className="a2ui-x-summary" data-tone={tone}>
+      <span className="a2ui-x-summary-icon" aria-hidden="true">
+        <Icon size={20} strokeWidth={2.2} />
+      </span>
+      <div className="a2ui-x-summary-body">
+        <div className="a2ui-x-summary-headline">
+          <InlineMarkdown value={props.headline} />
+        </div>
+        {props.detail ? (
+          <div className="a2ui-x-summary-detail">
+            <InlineMarkdown value={props.detail} />
+          </div>
+        ) : null}
+        {tags.length ? (
+          <div className="a2ui-x-summary-tags">
+            {tags.map((tag) => (
+              <span key={tag} className="a2ui-x-summary-tag">
+                {tag}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- Compare
+
+type CompareItem = { name: string; tag: string; summary: unknown; specs: { label: string; value: unknown }[]; pros: unknown[]; cons: unknown[] };
+
+function compareItems(raw: unknown): CompareItem[] {
+  return list(raw)
+    .slice(0, 4)
+    .map(record)
+    .map((item) => ({
+      name: text(item.name ?? item.title ?? item.label),
+      tag: text(item.tag),
+      summary: item.summary,
+      specs: keyValueItems(item.specs),
+      pros: list(item.pros).slice(0, 8),
+      cons: list(item.cons).slice(0, 8)
+    }))
+    .filter((item) => item.name);
+}
+
+function CompareView({ props }: RendererProps) {
+  const items = useMemo(() => compareItems(props.items), [props.items]);
+  const recommend = text(props.recommend).trim();
+  const labels = useMemo(() => {
+    const ordered: string[] = [];
+    items.forEach((item) => item.specs.forEach((spec) => !ordered.includes(spec.label) && ordered.push(spec.label)));
+    return ordered.slice(0, 16);
+  }, [items]);
+  const title = text(props.title);
+  if (!items.length) return <div className="a2ui-x-empty">没有可对比的选项</div>;
+  return (
+    <section className="a2ui-x-compare" style={{ ["--a2ui-compare-count" as string]: items.length }}>
+      {title ? <div className="a2ui-x-section-title">{title}</div> : null}
+      <div className="a2ui-x-compare-grid" role="list">
+        {items.map((item, index) => {
+          const recommended = Boolean(recommend) && item.name.trim() === recommend;
+          return (
+            <article key={`${item.name}-${index}`} className="a2ui-x-compare-item" role="listitem" data-recommended={recommended || undefined} style={{ animationDelay: `${index * 70}ms` }}>
+              {recommended ? (
+                <span className="a2ui-x-compare-ribbon">
+                  <Award size={12} strokeWidth={2.4} aria-hidden="true" />
+                  推荐
+                </span>
+              ) : null}
+              <header className="a2ui-x-compare-head">
+                <div className="a2ui-x-compare-name">
+                  <InlineMarkdown value={item.name} />
+                </div>
+                {item.tag ? <span className="a2ui-x-compare-tag">{item.tag}</span> : null}
+              </header>
+              {item.summary ? (
+                <p className="a2ui-x-compare-summary">
+                  <InlineMarkdown value={item.summary} />
+                </p>
+              ) : null}
+              {labels.length ? (
+                <dl className="a2ui-x-compare-specs">
+                  {labels.map((label) => {
+                    const spec = item.specs.find((entry) => entry.label === label);
+                    return (
+                      <div key={label} className="a2ui-x-compare-spec">
+                        <dt>{label}</dt>
+                        <dd>{spec ? <InlineMarkdown value={spec.value} /> : "—"}</dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              ) : null}
+              {item.pros.length || item.cons.length ? (
+                <ul className="a2ui-x-compare-points">
+                  {item.pros.map((point, pointIndex) => (
+                    <li key={`p${pointIndex}`} data-kind="pro">
+                      <Check size={14} strokeWidth={2.6} aria-label="优点" />
+                      <span>
+                        <InlineMarkdown value={point} />
+                      </span>
+                    </li>
+                  ))}
+                  {item.cons.map((point, pointIndex) => (
+                    <li key={`c${pointIndex}`} data-kind="con">
+                      <X size={14} strokeWidth={2.6} aria-label="缺点" />
+                      <span>
+                        <InlineMarkdown value={point} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- Checklist
+
+function ChecklistView({ props }: RendererProps) {
+  const items = useMemo(
+    () =>
+      list(props.items)
+        .slice(0, 30)
+        .map((entry) => (typeof entry === "string" ? { title: entry } : record(entry)))
+        .map((entry) => ({ title: entry.title ?? entry.text ?? entry.label, detail: entry.detail, critical: entry.critical === true }))
+        .filter((entry) => text(entry.title)),
+    [props.items]
+  );
+  const [checked, setChecked] = useState<boolean[]>([]);
+  const done = items.filter((_, index) => checked[index]).length;
+  const ratio = items.length ? done / items.length : 0;
+  const baseId = useId();
+  const title = text(props.title);
+  return (
+    <section className="a2ui-x-checklist" data-complete={items.length > 0 && done === items.length ? true : undefined}>
+      <header className="a2ui-x-checklist-head">
+        <span className="a2ui-x-checklist-title">{title || "检查清单"}</span>
+        <span className="a2ui-x-checklist-count">
+          {done === items.length && items.length ? <CircleCheck size={14} aria-hidden="true" /> : null}
+          {done} / {items.length}
+        </span>
+      </header>
+      <div className="a2ui-x-checklist-track" role="progressbar" aria-label={title || "检查进度"} aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
+        <div className="a2ui-x-checklist-fill" style={{ width: `${ratio * 100}%` }} />
+      </div>
+      <ul className="a2ui-x-checklist-items">
+        {items.map((item, index) => {
+          const id = `${baseId}-${index}`;
+          return (
+            <li key={id} data-checked={checked[index] || undefined} data-critical={item.critical || undefined}>
+              <input
+                id={id}
+                type="checkbox"
+                checked={Boolean(checked[index])}
+                onChange={(event) => {
+                  const value = event.currentTarget.checked;
+                  setChecked((current) => {
+                    const next = [...current];
+                    next[index] = value;
+                    return next;
+                  });
+                }}
+              />
+              <label htmlFor={id}>
+                <span className="a2ui-x-checklist-box" aria-hidden="true">
+                  <Check size={13} strokeWidth={3} />
+                </span>
+                <span className="a2ui-x-checklist-text">
+                  <span className="a2ui-x-checklist-item-title">
+                    <InlineMarkdown value={item.title} />
+                    {item.critical ? <span className="a2ui-x-checklist-critical">关键</span> : null}
+                  </span>
+                  {item.detail ? (
+                    <span className="a2ui-x-checklist-detail">
+                      <InlineMarkdown value={item.detail} />
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- Diagnosis
+
+type Likelihood = (typeof PORTAL_LIKELIHOODS)[number];
+const LIKELIHOOD_LABEL: Record<Likelihood, string> = { high: "可能性高", medium: "可能性中", low: "可能性低" };
+
+function DiagnosisView({ props }: RendererProps) {
+  const items = useMemo(
+    () =>
+      list(props.items)
+        .slice(0, 12)
+        .map(record)
+        .map((entry) => ({
+          cause: entry.cause ?? entry.title,
+          likelihood: oneOf(entry.likelihood, PORTAL_LIKELIHOODS, "medium"),
+          check: entry.check,
+          fix: entry.fix,
+          detail: entry.detail
+        }))
+        .filter((entry) => text(entry.cause)),
+    [props.items]
+  );
+  const [open, setOpen] = useState<number | null>(0);
+  const title = text(props.title);
+  return (
+    <section className="a2ui-x-diagnosis">
+      {title ? <div className="a2ui-x-section-title">{title}</div> : null}
+      <ol className="a2ui-x-diagnosis-items">
+        {items.map((item, index) => {
+          const expanded = open === index;
+          const hasBody = Boolean(item.check || item.fix || item.detail);
+          return (
+            <li key={index} data-likelihood={item.likelihood} data-open={expanded || undefined} style={{ animationDelay: `${index * 60}ms` }}>
+              <button type="button" className="a2ui-x-diagnosis-head" aria-expanded={hasBody ? expanded : undefined} disabled={!hasBody} onClick={() => setOpen(expanded ? null : index)}>
+                <span className="a2ui-x-diagnosis-rank">{index + 1}</span>
+                <span className="a2ui-x-diagnosis-cause">
+                  <InlineMarkdown value={item.cause} />
+                </span>
+                <span className="a2ui-x-diagnosis-likelihood" title={LIKELIHOOD_LABEL[item.likelihood]}>
+                  <span className="a2ui-x-diagnosis-bars" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  {LIKELIHOOD_LABEL[item.likelihood]}
+                </span>
+                {hasBody ? <ChevronRight className="a2ui-x-diagnosis-chevron" size={16} aria-hidden="true" /> : null}
+              </button>
+              {expanded && hasBody ? (
+                <div className="a2ui-x-diagnosis-body">
+                  {item.detail ? <BlockMarkdown value={item.detail} /> : null}
+                  {item.check ? (
+                    <div className="a2ui-x-diagnosis-part" data-part="check">
+                      <span className="a2ui-x-diagnosis-label">
+                        <Search size={13} aria-hidden="true" />
+                        怎么确认
+                      </span>
+                      <BlockMarkdown value={item.check} />
+                    </div>
+                  ) : null}
+                  {item.fix ? (
+                    <div className="a2ui-x-diagnosis-part" data-part="fix">
+                      <span className="a2ui-x-diagnosis-label">
+                        <Wrench size={13} aria-hidden="true" />
+                        怎么处理
+                      </span>
+                      <BlockMarkdown value={item.fix} />
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- Highlights
+
+const HIGHLIGHT_ICONS: Record<string, LucideIcon> = {
+  "radio-tower": RadioTower, wifi: Wifi, signal: Signal, satellite: Satellite, server: Server, cpu: Cpu,
+  "hard-drive": HardDrive, network: Network, router: Router, cable: Cable, zap: Zap, battery: Battery,
+  gauge: Gauge, clock: Clock, timer: Timer, calendar: Calendar, shield: Shield, "shield-check": ShieldCheck,
+  lock: Lock, key: Key, users: Users, user: User, building: Building2, factory: Factory, globe: Globe,
+  map: MapIcon, "map-pin": MapPin, smartphone: Smartphone, laptop: Laptop, car: Car, plane: Plane, truck: Truck,
+  house: House, heart: Heart, stethoscope: Stethoscope, "graduation-cap": GraduationCap, book: Book,
+  lightbulb: Lightbulb, rocket: Rocket, "trending-up": TrendingUp, "trending-down": TrendingDown, chart: ChartLine,
+  dollar: DollarSign, coins: Coins, "piggy-bank": PiggyBank, landmark: Landmark, scale: Scale, settings: Settings,
+  wrench: Wrench, bug: Bug, search: Search, file: FileText, database: Database, cloud: Cloud, activity: Activity,
+  thermometer: Thermometer, leaf: Leaf, brain: Brain, bot: Bot, eye: Eye, layers: Layers, target: Target,
+  flag: Flag, alert: TriangleAlert, check: CircleCheck, code: Code, terminal: Terminal, package: Package,
+  cart: ShoppingCart, message: MessageSquare, phone: Phone, video: Video, camera: Camera, gamepad: Gamepad2,
+  award: Award, handshake: Handshake, sparkles: Sparkles
+};
+
+export const HIGHLIGHT_ICON_NAMES = Object.keys(HIGHLIGHT_ICONS);
+
+function HighlightsView({ props }: RendererProps) {
+  const items = list(props.items)
+    .slice(0, 9)
+    .map((entry) => (typeof entry === "string" ? { title: entry } : record(entry)))
+    .filter((entry) => text(entry.title));
+  const requested = toNumber(props.columns);
+  const short = items.every((item) => text(item.detail).length <= 40);
+  const columns = Math.max(1, Math.min(3, Math.trunc(requested ?? (short && items.length >= 3 ? 3 : 2))));
+  return (
+    <ul className="a2ui-x-highlights" style={{ ["--a2ui-highlight-columns" as string]: columns }}>
+      {items.map((item, index) => {
+        const Icon = HIGHLIGHT_ICONS[text(item.icon).toLowerCase()] ?? Sparkles;
+        const tone: Tone = oneOf(item.tone, TONES, "brand");
+        return (
+          <li key={index} className="a2ui-x-highlight" data-tone={tone} style={{ animationDelay: `${index * 55}ms` }}>
+            <span className="a2ui-x-highlight-icon" aria-hidden="true">
+              <Icon size={18} strokeWidth={2} />
+            </span>
+            <div className="a2ui-x-highlight-body">
+              <div className="a2ui-x-highlight-title">
+                <InlineMarkdown value={item.title} />
+              </div>
+              {item.detail ? (
+                <div className="a2ui-x-highlight-detail">
+                  <InlineMarkdown value={item.detail} />
+                </div>
+              ) : null}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// ---------------------------------------------------------------- Figure
+
+function FigureView({ props }: RendererProps) {
+  const resolve = useContext(A2uiImageResolverContext);
+  const src = text(props.src).trim();
+  const caption = text(props.caption);
+  const url = useMemo(() => (src && resolve ? resolve(src) : null), [resolve, src]);
+  const [failed, setFailed] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const showImage = Boolean(url) && !failed;
+  return (
+    <figure className="a2ui-x-figure" data-zoomed={zoomed || undefined}>
+      {showImage ? (
+        <button type="button" className="a2ui-x-figure-frame" aria-label={zoomed ? "收起图片" : "放大图片"} onClick={() => setZoomed((current) => !current)}>
+          <img src={url!} alt={caption} loading="lazy" onError={() => setFailed(true)} />
+        </button>
+      ) : (
+        <div className="a2ui-x-figure-missing">
+          <ImageOff size={18} aria-hidden="true" />
+          <span>{resolve ? "图片无法显示" : "图片在对话中显示"}</span>
+        </div>
+      )}
+      {caption ? (
+        <figcaption>
+          <InlineMarkdown value={caption} />
+        </figcaption>
+      ) : null}
+    </figure>
+  );
+}
+
+// ---------------------------------------------------------------- Calculator
+
+function CalculatorView({ props }: RendererProps) {
+  const model = useMemo(() => buildCalculatorModel(props.inputs, props.outputs, props.sweep), [props.inputs, props.outputs, props.sweep]);
+  const defaults = useMemo(() => Object.fromEntries(model.inputs.map((input) => [input.key, input.value])), [model]);
+  const [values, setValues] = useState<Record<string, number>>(defaults);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    setValues(defaults);
+    setDrafts({});
+  }, [defaults]);
+  const results = useMemo(() => evaluateCalculator(model, values), [model, values]);
+  const changed = model.inputs.some((input) => values[input.key] !== input.value);
+  const baseId = useId();
+  const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>(560);
+  const title = text(props.title);
+
+  const sweepData = useMemo(() => {
+    const sweep = model.sweep;
+    if (!sweep) return null;
+    const input = model.inputs.find((entry) => entry.key === sweep.input)!;
+    const output = model.outputs.find((entry) => entry.key === sweep.output)!;
+    const seriesKey = output.label;
+    // Round x steps (1, 2, 2.5, 5 × 10^k) so the axis reads 0, 5, 10… not 4.211.
+    const range = Math.abs(sweep.to - sweep.from);
+    const rawStep = range / (sweep.points - 1);
+    const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+    const step = [1, 2, 2.5, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= rawStep) ?? rawStep;
+    const direction = sweep.to >= sweep.from ? 1 : -1;
+    const count = Math.min(24, Math.floor(range / step + 1e-9) + 1);
+    const rows = Array.from({ length: count }, (_, index) => {
+      const x = Number((sweep.from + direction * step * index).toPrecision(10));
+      const y = evaluateCalculator(model, { ...values, [sweep.input]: x })[sweep.output];
+      return { label: `${x}`, [seriesKey]: y === null ? null : Number(y.toFixed(output.precision)) };
+    });
+    return { data: normalizeChartData(rows), input, output };
+  }, [model, values]);
+
+  const setValue = (key: string, value: number) => setValues((current) => ({ ...current, [key]: value }));
+
+  const primary = model.outputs.filter((output) => output.primary);
+  const ordered = primary.length ? [...primary, ...model.outputs.filter((output) => !output.primary)] : model.outputs;
+
+  return (
+    <section className="a2ui-x-calc">
+      <header className="a2ui-x-calc-head">
+        <span className="a2ui-x-calc-badge" aria-hidden="true">
+          <CalculatorIcon size={16} />
+        </span>
+        <span className="a2ui-x-calc-title">{title || "计算器"}</span>
+        <span className="a2ui-x-calc-live">实时计算</span>
+        {changed ? (
+          <button type="button" className="a2ui-x-link-button" onClick={() => { setValues(defaults); setDrafts({}); }}>
+            <RotateCcw size={13} aria-hidden="true" />
+            恢复默认
+          </button>
+        ) : null}
+      </header>
+      <div className="a2ui-x-calc-inputs">
+        {model.inputs.map((input) => {
+          const id = `${baseId}-${input.key}`;
+          const value = values[input.key] ?? input.value;
+          const slider = input.min !== undefined && input.max !== undefined && input.max > input.min;
+          return (
+            <div key={input.key} className="a2ui-x-calc-input" data-kind={input.options ? "options" : slider ? "slider" : "number"}>
+              <div className="a2ui-x-calc-input-head">
+                <label htmlFor={id}>{input.label}</label>
+                {!input.options ? (
+                  <span className="a2ui-x-calc-number">
+                    <input
+                      id={id}
+                      type="number"
+                      inputMode="decimal"
+                      value={drafts[input.key] ?? String(value)}
+                      step={input.step ?? "any"}
+                      onChange={(event) => {
+                        const raw = event.currentTarget.value;
+                        setDrafts((current) => ({ ...current, [input.key]: raw }));
+                        const parsed = Number(raw);
+                        if (raw.trim() && Number.isFinite(parsed)) setValue(input.key, parsed);
+                      }}
+                      onBlur={() => setDrafts((current) => {
+                        const next = { ...current };
+                        delete next[input.key];
+                        return next;
+                      })}
+                    />
+                    {input.unit ? <span className="a2ui-x-calc-unit">{input.unit}</span> : null}
+                  </span>
+                ) : null}
+              </div>
+              {input.options ? (
+                <div className="a2ui-x-calc-options" role="radiogroup" aria-label={input.label}>
+                  {input.options.map((option) => (
+                    <button
+                      key={`${option.label}-${option.value}`}
+                      type="button"
+                      role="radio"
+                      aria-checked={value === option.value}
+                      onClick={() => setValue(input.key, option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              ) : slider ? (
+                <input
+                  className="a2ui-x-calc-slider"
+                  type="range"
+                  aria-label={input.label}
+                  min={input.min}
+                  max={input.max}
+                  step={input.step ?? (input.max! - input.min!) / 100}
+                  value={Math.min(input.max!, Math.max(input.min!, value))}
+                  style={{ ["--a2ui-range" as string]: `${((Math.min(input.max!, Math.max(input.min!, value)) - input.min!) / (input.max! - input.min!)) * 100}%` }}
+                  onChange={(event) => {
+                    setValue(input.key, Number(event.currentTarget.value));
+                    setDrafts((current) => {
+                      const next = { ...current };
+                      delete next[input.key];
+                      return next;
+                    });
+                  }}
+                />
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      <div className="a2ui-x-calc-outputs" aria-live="polite">
+        {ordered.map((output) => (
+          <div key={output.key} className="a2ui-x-calc-output" data-primary={output.primary || undefined} data-error={output.error ? true : undefined}>
+            <span className="a2ui-x-calc-output-label">{output.label}</span>
+            <span className="a2ui-x-calc-output-value">
+              {output.error ? "—" : formatCalculatorValue(results[output.key] ?? null, output.precision)}
+              {output.unit && !output.error ? <span className="a2ui-x-calc-output-unit">{output.unit}</span> : null}
+            </span>
+            {output.error ? (
+              <span className="a2ui-x-calc-output-hint" role="note">
+                <CircleAlert size={12} aria-hidden="true" /> 公式有误
+              </span>
+            ) : output.hint ? (
+              <span className="a2ui-x-calc-output-hint">
+                <InlineMarkdown value={output.hint} />
+              </span>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      {sweepData ? (
+        <figure className="a2ui-x-calc-sweep" ref={chartRef}>
+          <figcaption className="a2ui-x-chart-title">
+            {sweepData.output.label} 随 {sweepData.input.label} 变化
+            {sweepData.output.unit ? `（${sweepData.output.unit}）` : ""}
+          </figcaption>
+          <CartesianChart data={sweepData.data} type="line" unit={sweepData.output.unit} width={chartWidth} />
+        </figure>
+      ) : null}
+      {props.note || model.outputs.length ? (
+        <details className="a2ui-x-calc-method">
+          <summary>
+            <CircleDashed size={13} aria-hidden="true" />
+            计算方法与假设
+          </summary>
+          {props.note ? <BlockMarkdown value={props.note} /> : null}
+          <ul className="a2ui-x-calc-formulas">
+            {model.outputs.map((output) => (
+              <li key={output.key}>
+                <span>{output.label}</span>
+                <code>{output.formula || "—"}</code>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 const RENDERERS: Record<PortalA2uiComponentName, (props: RendererProps) => ReactNode> = {
   Table: TableView,
   Chart: ChartView,
@@ -895,7 +1519,14 @@ const RENDERERS: Record<PortalA2uiComponentName, (props: RendererProps) => React
   Timeline: TimelineView,
   KeyValue: KeyValueView,
   CodeBlock: CodeBlockView,
-  Collapsible: CollapsibleView
+  Collapsible: CollapsibleView,
+  Summary: SummaryView,
+  Compare: CompareView,
+  Checklist: ChecklistView,
+  Diagnosis: DiagnosisView,
+  Highlights: HighlightsView,
+  Figure: FigureView,
+  Calculator: CalculatorView
 };
 
 let cachedImplementations: ComponentApi[] | undefined;

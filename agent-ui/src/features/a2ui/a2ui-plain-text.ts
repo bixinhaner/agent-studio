@@ -9,11 +9,11 @@ import { splitA2uiBlocks } from "./a2ui-markdown";
  */
 
 type Node = Record<string, unknown> & { id: string; component: string };
-type Scope = { data: unknown; item: unknown };
+export type Scope = { data: unknown; item: unknown };
 
 const MAX_DEPTH = 24;
 
-function pointer(root: unknown, path: string): unknown {
+export function pointer(root: unknown, path: string): unknown {
   let current = root;
   for (const part of path.split("/").filter(Boolean)) {
     if (current === null || typeof current !== "object") return undefined;
@@ -22,7 +22,7 @@ function pointer(root: unknown, path: string): unknown {
   return current;
 }
 
-function resolve(value: unknown, scope: Scope): unknown {
+export function resolve(value: unknown, scope: Scope): unknown {
   if (Array.isArray(value)) return value.map((entry) => resolve(entry, scope));
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
@@ -175,6 +175,62 @@ function renderSurface(components: Node[], data: unknown): string {
       case "CodeBlock": {
         const title = str(props.title);
         return `${title ? `${title}\n\n` : ""}\`\`\`${str(props.language)}\n${str(props.code)}\n\`\`\``;
+      }
+      case "Summary": {
+        const detail = str(props.detail);
+        const tags = (Array.isArray(props.tags) ? props.tags : []).map(str).filter(Boolean);
+        return [`**${str(props.headline).replace(/\*\*/g, "")}**`, detail, tags.length ? tags.map((tag) => `\`${tag}\``).join(" ") : ""].filter(Boolean).join("\n\n");
+      }
+      case "Compare": {
+        const items = asRecords(props.items);
+        const recommend = str(props.recommend).trim();
+        const labels = [...new Set(items.flatMap((item) => (Array.isArray(item.specs) ? asRecords(item.specs).map((spec) => str(spec.label)) : Object.keys((item.specs as Record<string, unknown>) ?? {}))))];
+        const specValue = (item: Record<string, unknown>, label: string) =>
+          Array.isArray(item.specs) ? asRecords(item.specs).find((spec) => str(spec.label) === label)?.value : (item.specs as Record<string, unknown> | undefined)?.[label];
+        const name = (item: Record<string, unknown>) => `${str(item.name)}${recommend && str(item.name).trim() === recommend ? "（推荐）" : ""}`;
+        const title = str(props.title);
+        const table = labels.length ? markdownTable(["", ...items.map(name)], labels.map((label) => [label, ...items.map((item) => specValue(item, label))])) : "";
+        const points = items
+          .map((item) => {
+            const pros = (Array.isArray(item.pros) ? item.pros : []).map((point) => `  - ✓ ${str(point)}`);
+            const cons = (Array.isArray(item.cons) ? item.cons : []).map((point) => `  - ✗ ${str(point)}`);
+            const summary = str(item.summary);
+            return pros.length || cons.length || summary ? [`- **${name(item)}**${summary ? `：${summary}` : ""}`, ...pros, ...cons].join("\n") : "";
+          })
+          .filter(Boolean)
+          .join("\n");
+        return [title ? `**${title}**` : "", table, points].filter(Boolean).join("\n\n");
+      }
+      case "Checklist": {
+        const title = str(props.title);
+        const items = (Array.isArray(props.items) ? props.items : []).map((item) => (typeof item === "string" ? { title: item } : (item as Record<string, unknown>)));
+        const lines = items.map((item) => `- [ ] ${str(item.title)}${item.critical === true ? "（关键）" : ""}${str(item.detail) ? `：${str(item.detail)}` : ""}`);
+        return [title ? `**${title}**` : "", lines.join("\n")].filter(Boolean).join("\n\n");
+      }
+      case "Diagnosis": {
+        const title = str(props.title);
+        const label: Record<string, string> = { high: "高", medium: "中", low: "低" };
+        const lines = asRecords(props.items).map((item, index) => {
+          const parts = [`${index + 1}. **${str(item.cause ?? item.title)}**（可能性${label[str(item.likelihood)] ?? "中"}）`];
+          if (str(item.check)) parts.push(`   - 怎么确认：${str(item.check).replace(/\n/g, " ")}`);
+          if (str(item.fix)) parts.push(`   - 怎么处理：${str(item.fix).replace(/\n/g, " ")}`);
+          return parts.join("\n");
+        });
+        return [title ? `**${title}**` : "", lines.join("\n")].filter(Boolean).join("\n\n");
+      }
+      case "Highlights":
+        return (Array.isArray(props.items) ? props.items : [])
+          .map((item) => (typeof item === "string" ? { title: item } : (item as Record<string, unknown>)))
+          .map((item) => `- **${str(item.title)}**${str(item.detail) ? `：${str(item.detail)}` : ""}`)
+          .join("\n");
+      case "Figure":
+        return str(props.caption) ? `（图：${str(props.caption)}）` : "";
+      case "Calculator": {
+        const title = str(props.title);
+        const inputs = asRecords(props.inputs).map((input) => `- ${str(input.label || input.key)}：${str(input.value)}${str(input.unit) ? ` ${str(input.unit)}` : ""}`);
+        const outputs = asRecords(props.outputs).map((output) => `- ${str(output.label || output.key)} = \`${str(output.formula)}\`${str(output.unit) ? `（${str(output.unit)}）` : ""}`);
+        const note = str(props.note);
+        return [title ? `**${title}**` : "", inputs.length ? `输入：\n${inputs.join("\n")}` : "", outputs.length ? `公式：\n${outputs.join("\n")}` : "", note].filter(Boolean).join("\n\n");
       }
       default:
         // Buttons and inputs only work inside the portal.

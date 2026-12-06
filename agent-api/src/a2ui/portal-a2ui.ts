@@ -53,12 +53,11 @@ export function isA2uiEnabledForPortalActor(access: A2uiPortalAccess, actor: A2u
 
 export function a2uiPortalRuntimeHint(skillDir: string = A2UI_SKILL_DIR): string {
   return [
-    "A2UI renderer: available in this portal chat (A2UI v1.0, Agent Studio catalog). The portal renders an A2UI Express block, written between literal <a2ui> and </a2ui> lines, as a native card inside your answer: tables, charts, metric tiles, timelines, callouts, key-value sheets, code blocks, buttons and form fields.",
-    "Present the substance of every answer that has structure as one card: comparisons and options, numbers and trends, steps and procedures, plans and schedules, specs and parameters, statuses, risks, troubleshooting, or several parallel points. Choose the components that fit the content; there is no fixed template.",
-    "When the answer turns on a few key numbers (a rate, capacity, power, count, cost, before/after), open the card with a Row of Metric tiles for them; when you have a series of real values (over time, per site, per band), add a Chart.",
-    "Open with one or two sentences of Markdown that answer directly, put the structure in the card instead of Markdown bullets or tables, and do not repeat the card's content in Markdown.",
+    "A2UI renderer: available in this portal chat (A2UI v1.0, Agent Studio catalog). The portal renders an A2UI Express block, written between literal <a2ui> and </a2ui> lines, as a native card inside your answer: verdict banners, metric tiles, side-by-side comparisons, ranked diagnoses, checklists, live calculators, icon highlights, figures, charts, tables, timelines, key-value sheets, buttons and form fields.",
+    "Present the substance of every answer that has structure as one card. Choose its form from the content's shape, not from habit: a verdict or key figures lead with Summary or Metric tiles, options are a Compare, a fault is a Diagnosis, checks are a Checklist, a calculation with a known method is a live Calculator, parallel ideas are Highlights, a series is a Chart. Answers of different shapes should look different.",
+    "Open with one or two sentences of Markdown, put the structure in the card instead of Markdown bullets or tables, and do not repeat the card's content in Markdown.",
     "Skip the card only for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, documents, code files).",
-    `If you have not read it in this conversation, read ${path.join(skillDir, "SKILL.md")} before your first card; validate each block once with: node ${path.join(skillDir, "scripts", "validate-a2ui.mjs")} - <<'A2UI' … A2UI.`
+    `If you have not read it in this conversation, read ${path.join(skillDir, "SKILL.md")} before your first card; validate each block with (fix errors, apply the design hints that fit): node ${path.join(skillDir, "scripts", "validate-a2ui.mjs")} - <<'A2UI' … A2UI.`
   ].join(" ");
 }
 

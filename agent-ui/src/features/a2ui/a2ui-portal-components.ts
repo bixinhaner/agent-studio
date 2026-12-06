@@ -35,6 +35,19 @@ function component(name: string, properties: Record<string, unknown>, required: 
 export const PORTAL_TONES = ["neutral", "info", "success", "warning", "danger", "brand"] as const;
 export const PORTAL_CHART_TYPES = ["bar", "hbar", "line", "area", "pie", "donut"] as const;
 export const PORTAL_STEP_STATUSES = ["done", "current", "todo", "warning", "error"] as const;
+export const PORTAL_LIKELIHOODS = ["high", "medium", "low"] as const;
+
+/** Icon names `Highlights` accepts (lucide icons the renderer bundles). */
+export const PORTAL_ICON_NAMES = [
+  "radio-tower", "wifi", "signal", "satellite", "server", "cpu", "hard-drive", "network", "router", "cable",
+  "zap", "battery", "gauge", "clock", "timer", "calendar", "shield", "shield-check", "lock", "key",
+  "users", "user", "building", "factory", "globe", "map", "map-pin", "smartphone", "laptop", "car",
+  "plane", "truck", "house", "heart", "stethoscope", "graduation-cap", "book", "lightbulb", "rocket", "trending-up",
+  "trending-down", "chart", "dollar", "coins", "piggy-bank", "landmark", "scale", "settings", "wrench", "bug",
+  "search", "file", "database", "cloud", "activity", "thermometer", "leaf", "brain", "bot", "eye",
+  "layers", "target", "flag", "alert", "check", "code", "terminal", "package", "cart", "message",
+  "phone", "video", "camera", "gamepad", "award", "handshake", "sparkles"
+] as const;
 
 export const PORTAL_A2UI_COMPONENTS = {
   Table: component(
@@ -130,6 +143,78 @@ export const PORTAL_A2UI_COMPONENTS = {
       title: dynamicString("Optional caption above the code.")
     },
     ["code"]
+  ),
+  Summary: component(
+    "Summary",
+    {
+      headline: dynamicString("The answer in one line, in inline Markdown: the verdict, recommendation or key result, such as \"**可以**，最多直连 4 台 RRU\"."),
+      detail: dynamicString("Optional one or two sentences of context or the main condition."),
+      tone: choice(PORTAL_TONES, "brand for a plain answer or recommendation; success for yes / healthy; warning for \"yes, but\" or partial; danger for no / not supported.", "brand"),
+      tags: dynamicStringList("Optional short tags shown under the headline, such as the product, version or scope the answer applies to.")
+    },
+    ["headline"]
+  ),
+  Compare: component(
+    "Compare",
+    {
+      items: dynamicValue(
+        "2–4 options side by side: [{name, tag?, summary?, specs?: [{label, value}], pros?: [string], cons?: [string]}]. Give every item the same spec labels in the same order so rows line up; values may use inline Markdown."
+      ),
+      recommend: dynamicString("Optional: the `name` of the recommended option; it is highlighted."),
+      title: dynamicString("Optional heading for the comparison.")
+    },
+    ["items"]
+  ),
+  Checklist: component(
+    "Checklist",
+    {
+      items: dynamicValue("Items the user works through and ticks off: [{title, detail?, critical?}]. `critical: true` marks a must-pass item. `detail` may use inline Markdown (commands in `code`)."),
+      title: dynamicString("Optional heading, such as \"切换前检查\".")
+    },
+    ["items"]
+  ),
+  Diagnosis: component(
+    "Diagnosis",
+    {
+      items: dynamicValue(
+        "Possible causes, most likely first: [{cause, likelihood: high|medium|low, check?, fix?}]. `check` says how to confirm it and `fix` what to do; both may use Markdown. The user expands each cause."
+      ),
+      title: dynamicString("Optional heading, such as the symptom being diagnosed.")
+    },
+    ["items"]
+  ),
+  Highlights: component(
+    "Highlights",
+    {
+      items: dynamicValue(
+        `2–9 parallel points shown as icon tiles: [{title, detail?, icon?, tone?}]. Use for key ideas, features, impacts or principles that are not a sequence. \`icon\` is one of: ${PORTAL_ICON_NAMES.join(", ")}.`
+      ),
+      columns: { type: "integer", minimum: 1, maximum: 3, description: "Tiles per row on a wide screen: 1, 2 or 3; defaults to 2 (3 for short tiles).", default: 2 }
+    },
+    ["items"]
+  ),
+  Figure: component(
+    "Figure",
+    {
+      src: dynamicString("Path of an image from the knowledge base or this conversation's files, exactly as you would put it in a Markdown image. Web URLs are not shown."),
+      caption: dynamicString("Short caption saying what the image shows.")
+    },
+    ["src"]
+  ),
+  Calculator: component(
+    "Calculator",
+    {
+      inputs: dynamicValue(
+        "Parameters the user can change, in display order: [{key, label, value, unit?, min?, max?, step?, options?: [{label, value}]}]. `key` is a short identifier (letters, digits, _) used in formulas; `value` is the default (use the user's numbers). With min and max the input is a slider; with options it is a segmented choice."
+      ),
+      outputs: dynamicValue(
+        "Results recomputed live in the browser: [{key, label, formula, unit?, precision?, primary?, hint?}]. `formula` uses input keys and earlier output keys, numbers, + - * / ^ %, comparisons, and the functions abs sqrt cbrt exp ln log log10 log2 pow min max floor ceil round(x, digits) clamp sin cos tan atan (degrees) db undb dbm2mw mw2dbm if(cond, a, b). Mark the main result `primary: true`."
+      ),
+      title: dynamicString("Optional heading naming what is calculated."),
+      note: dynamicString("Method and assumptions in Markdown: the model or standard the formulas follow and what they leave out."),
+      sweep: dynamicValue("Optional chart of one output across one input's range: {input, output, from?, to?, points?}; from/to default to the input's min/max.")
+    },
+    ["inputs", "outputs"]
   ),
   Collapsible: component(
     "Collapsible",

@@ -155,4 +155,54 @@ describe("agent-studio components", () => {
     await act(async () => toggle.click());
     expect(view.container.querySelector(".a2ui-x-chart table")?.textContent).toContain("15 万元");
   });
+
+  it("renders the semantic components and keeps their state local", async () => {
+    const SEMANTIC = `surface("semantic")
+root = Card(col)
+col = Column([sum, cmp, chk, dx, hl, fig, calc])
+sum = Summary("最多直连 **4 台**", "按前传口计算", "success", ["BaiBNN 2.7"])
+cmp = Compare([{name: "A", specs: [{label: "速率", value: "1"}], pros: ["便宜"]}, {name: "B", specs: [{label: "速率", value: "2"}], cons: ["贵"]}], "B")
+chk = Checklist([{title: "备份", critical: true}, {title: "通知客户"}], "切换前")
+dx = Diagnosis([{cause: "地址错误", likelihood: "high", check: "查看 ACS", fix: "改地址"}, {cause: "端口被拦", likelihood: "low"}])
+hl = Highlights([{icon: "wifi", title: "覆盖"}, {icon: "nope", title: "容量"}], 2)
+fig = Figure("/usr/local/agent-studio/data/knowledge-sets/Docs/x.png", "面板")
+calc = Calculator([{key: "p", label: "功率", value: 10, min: 0, max: 20, step: 1}, {key: "k", label: "系数", value: 2, options: [{label: "×2", value: 2}, {label: "×3", value: 3}]}], [{key: "y", label: "结果", formula: "p * k", unit: "W", precision: 0, primary: true}], "示例", "y = p × k", {input: "p", output: "y", points: 5})`;
+    const resolveImage = vi.fn((src: string) => (src.endsWith("x.png") ? "/files/x.png" : null));
+    const view = render(<A2uiBlock code={SEMANTIC} complete mode="readonly" resolveImage={resolveImage} />);
+    await waitFor(() => expect(view.container.querySelector(".a2ui-x-calc")).not.toBeNull(), { timeout: 5000 });
+    const root = view.container;
+    expect(root.querySelector(".a2ui-x-summary[data-tone='success'] strong")?.textContent).toBe("4 台");
+    expect(root.querySelector(".a2ui-x-compare-item[data-recommended] .a2ui-x-compare-ribbon")?.textContent).toBe("推荐");
+    expect(root.querySelectorAll(".a2ui-x-compare-spec")).toHaveLength(2);
+    expect(root.querySelector(".a2ui-x-checklist-count")?.textContent).toBe("0 / 2");
+    await act(async () => root.querySelector<HTMLLabelElement>(".a2ui-x-checklist-items label")!.click());
+    expect(root.querySelector(".a2ui-x-checklist-count")?.textContent).toBe("1 / 2");
+    expect(root.querySelector(".a2ui-x-diagnosis-items li[data-open]")?.textContent).toContain("查看 ACS");
+    expect(root.querySelectorAll(".a2ui-x-highlight svg")).toHaveLength(2);
+    expect(root.querySelector<HTMLImageElement>(".a2ui-x-figure img")?.getAttribute("src")).toBe("/files/x.png");
+    expect(root.querySelector(".a2ui-x-calc-output[data-primary] .a2ui-x-calc-output-value")?.textContent).toBe("20W");
+    const slider = root.querySelector<HTMLInputElement>(".a2ui-x-calc-slider")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, "15");
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(root.querySelector(".a2ui-x-calc-output[data-primary] .a2ui-x-calc-output-value")?.textContent).toBe("30W");
+    await act(async () => root.querySelectorAll<HTMLButtonElement>(".a2ui-x-calc-options button")[1].click());
+    expect(root.querySelector(".a2ui-x-calc-output[data-primary] .a2ui-x-calc-output-value")?.textContent).toBe("45W");
+    expect(root.querySelectorAll(".a2ui-x-calc-sweep path.a2ui-x-line")).toHaveLength(1);
+    expect(root.querySelector(".a2ui-block-error")).toBeNull();
+  });
+
+  it("shows a figure's caption only when no resolver is given", async () => {
+    const view = render(<A2uiBlock code={'surface("f")\nroot = Card(Figure("/a/b.png", "面板"))'} complete mode="readonly" />);
+    await waitFor(() => expect(view.container.querySelector(".a2ui-x-figure")).not.toBeNull(), { timeout: 5000 });
+    expect(view.container.querySelector(".a2ui-x-figure img")).toBeNull();
+    expect(view.container.querySelector(".a2ui-x-figure-missing")?.textContent).toContain("图片在对话中显示");
+  });
+
+  it("offers every icon the component schema lists", async () => {
+    const { HIGHLIGHT_ICON_NAMES } = await import("./a2ui-portal-renderers");
+    const { PORTAL_ICON_NAMES } = await import("./a2ui-portal-components");
+    expect([...HIGHLIGHT_ICON_NAMES].sort()).toEqual([...PORTAL_ICON_NAMES].sort());
+  });
 });

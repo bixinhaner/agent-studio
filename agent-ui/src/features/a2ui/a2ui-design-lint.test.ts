@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { compileA2uiBlock } from "./a2ui-compiler";
+import { lintA2uiSurface } from "./a2ui-design-lint";
+import { A2UI_SKILL_EXAMPLES } from "./a2ui-skill";
+
+function lint(code: string) {
+  const compiled = compileA2uiBlock(code, true);
+  if (!compiled.ok) throw new Error(compiled.error);
+  const create = (compiled.messages[0] as unknown as { createSurface: { components: never[]; dataModel?: unknown } }).createSurface;
+  return lintA2uiSurface(create.components, create.dataModel ?? {});
+}
+
+describe("A2UI design checks", () => {
+  it("the skill's own patterns pass without errors or hints", () => {
+    for (const example of A2UI_SKILL_EXAMPLES) {
+      expect(lint(example.code), example.title).toEqual([]);
+    }
+  });
+
+  it("flags the habitual skeleton, buried figures and thin tables", () => {
+    const findings = lint(`surface("x")
+root = Card(col)
+col = Column([t, kv, tb, note])
+t = Text("### 结论")
+kv = KeyValue([{label: "功率", value: "43 dBm，增益 15 dBi，余量 20 dB"}])
+tb = Table(["项", "值"], [["a", "1"]])
+note = Callout("仅供参考。", "info")`);
+    const text = findings.map((finding) => finding.message).join("\n");
+    expect(findings.every((finding) => finding.level === "hint")).toBe(true);
+    expect(text).toContain("ends with an info Callout");
+    expect(text).toContain("lead with a Summary or a Row of Metric tiles");
+    expect(text).toContain("reads better as KeyValue");
+  });
+
+  it("suggests Compare, Checklist and Calculator where they fit", () => {
+    const text = lint(`surface("y")
+$/f = {x: ""}
+root = Card(col)
+col = Column([tb, tl, field, go])
+tb = Table(["方案", "速率", "成本"], [["A", "1", "低"], ["B", "2", "高"]])
+tl = Timeline([{title: "检查 GPS"}, {title: "确认传输"}, {title: "核对版本"}])
+field = TextField("距离", $/f/x)
+go = Button(Text("计算"), "primary", Event("calc", {}, userMessage="帮我计算"))`).map((finding) => finding.message).join("\n");
+    expect(text).toContain("Compare shows them side by side");
+    expect(text).toContain("Checklist lets them");
+    expect(text).toContain("a Calculator computes it live");
+  });
+
+  it("reports broken calculators and web images as errors", () => {
+    const findings = lint(`surface("z")
+root = Card(col)
+col = Column([c, img])
+c = Calculator([{key: "x", label: "X", value: 1}], [{key: "y", label: "Y", formula: "x + nope", primary: true}], note="m")
+img = Figure("https://example.com/a.png")`);
+    const errors = findings.filter((finding) => finding.level === "error").map((finding) => finding.message).join("\n");
+    expect(errors).toContain("未定义的变量 nope");
+    expect(errors).toContain("web address");
+  });
+});

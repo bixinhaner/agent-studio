@@ -2,98 +2,121 @@ import { SkillGenerator } from "@a2ui/agent";
 import { A2UI_ALLOWED_COMPONENTS, a2uiCompileCatalog, createA2uiExpressFormat } from "./a2ui-catalog";
 
 /**
- * Example cards in the skill. Each one is compiled by a test, so the skill
- * never teaches syntax the compiler rejects. They cover different kinds of
- * answers on purpose: the model should compose freely, not copy one layout.
+ * Pattern fragments in the skill. Each is a small, complete card that shows
+ * one content shape; the skill tells the model to combine them, not copy one.
+ * A test compiles every pattern, so the skill never teaches rejected syntax.
  */
 export const A2UI_SKILL_EXAMPLES: { title: string; lead: string; code: string }[] = [
   {
-    title: "Recommendation between options",
-    lead: "用户问「小区室分该选 2T2R 还是 4T4R」：一句话结论，其余放进卡片。",
+    title: "A verdict and the numbers behind it",
+    lead: "「NL0402 能接几个 RRU，功耗多少」— the answer is a result plus a few figures: Summary, then Metric tiles.",
+    code: `surface("bbu-capacity")
+root = Card(col)
+col = Column([verdict, kpis, notes])
+verdict = Summary("最多直连 **4 台** RRU", "每个 10GE 前传口直连 1 台；经 rHUB 扩展时按版本另算。", "success", ["BaiBNN 2.7"])
+kpis = Row([m1, m2, m3])
+m1 = Metric("前传光口", "4 个", caption="10GE SFP+", weight=1)
+m2 = Metric("5G 单模功耗", "< 100 W", caption="规格上限", weight=1)
+m3 = Metric("双模功耗", "< 150 W", caption="规格上限", weight=1)
+notes = KeyValue([{label: "未给出", value: "典型功耗"}, {label: "扩展方式", value: "rHUB 级联"}], 2)`
+  },
+  {
+    title: "Choosing between options",
+    lead: "「室分选 2T2R 还是 4T4R」— 2–4 options: Compare side by side, the pick highlighted, pros and cons per option.",
     code: `surface("ant-choice")
 root = Card(col)
-col = Column([head, table, note, actions])
-head = Row([Text("### 2T2R vs 4T4R"), Badge("推荐 4T4R", "brand")], "spaceBetween")
-table = Table(["方案", "下行峰值", "单站成本", "适合"], [["2T2R", "≈ 600 Mbps", "低", "低话务、覆盖为主"], ["**4T4R**", "≈ 1.2 Gbps", "高约 35%", "高话务、容量为主"]], "按 100 MHz 带宽估算", "4T4R")
-note = Callout("若站点上行受限，4T4R 带来的收益主要在下行。", "info")
-actions = Row([pick2, pick4])
-pick2 = Button(Text("按 2T2R 出配置"), "default", Event("choose", {option: "2T2R"}, userMessage="按 2T2R 给我一份站点配置清单"))
-pick4 = Button(Text("按 4T4R 出配置"), "primary", Event("choose", {option: "4T4R"}, userMessage="按 4T4R 给我一份站点配置清单"))`
+col = Column([pick, options])
+pick = Summary("高话务场景选 **4T4R**", "上行受限的站点收益主要在下行。", "brand")
+options = Compare([{name: "2T2R", tag: "覆盖优先", specs: [{label: "下行峰值", value: "≈ 600 Mbps"}, {label: "单站成本", value: "基准"}], pros: ["成本低", "安装简单"], cons: ["容量受限"]}, {name: "4T4R", tag: "容量优先", specs: [{label: "下行峰值", value: "≈ 1.2 Gbps"}, {label: "单站成本", value: "高约 35%"}], pros: ["容量翻倍"], cons: ["功耗和重量更高"]}], "4T4R")`
   },
   {
-    title: "Troubleshooting procedure",
-    lead: "用户问「基站频繁掉线怎么排查」：按顺序的步骤、命令和风险提示。",
-    code: `surface("drop-debug")
+    title: "Why something fails",
+    lead: "「基站 ping 得通但连不上 OMC」— a symptom with several possible causes: Diagnosis, most likely first, each with how to confirm and fix.",
+    code: `surface("omc-link")
+root = Card(dx)
+dx = Diagnosis([{cause: "TR-069 ACS 地址或端口错误", likelihood: "high", check: "在基站 Web 查看 \`ACS URL\`，与 OMC 北向地址比对。", fix: "改为 OMC 地址后重启 TR-069 进程。"}, {cause: "防火墙拦截 7547 / 8080", likelihood: "medium", check: "从基站侧 \`curl\` OMC 端口。", fix: "放通对应端口。"}, {cause: "证书或时间不同步", likelihood: "low", check: "对比基站与 OMC 时间。", fix: "配置 NTP 后重连。"}], "能 ping 通但未上线")`
+  },
+  {
+    title: "Checks to work through",
+    lead: "「主备切换前要检查哪些项」— things the user ticks off: Checklist, must-pass items marked critical; a warning Callout only for a real risk.",
+    code: `surface("ha-precheck")
 root = Card(col)
-col = Column([title, steps, cmd, warn])
-title = Text("### 掉线排查顺序")
-steps = Timeline([{title: "看告警", detail: "OMC 中筛选 **S1 链路断开** 与 **时钟失步**。", status: "current"}, {title: "查传输", detail: "确认回传链路丢包 < 0.1%。", status: "todo"}, {title: "查 GPS", detail: "可见星数 ≥ 4，锁定状态正常。", status: "todo"}, {title: "抓日志", detail: "复现后导出 eNB 日志给支持团队。", status: "todo"}])
-cmd = CodeBlock("ping -c 100 <MME地址>", "bash", "检查回传丢包")
-warn = Callout("不要在业务高峰重启基站。", "warning")`
+col = Column([list, risk])
+list = Checklist([{title: "确认维护窗口", detail: "切换会造成 OMC 短暂中断。", critical: true}, {title: "两台节点状态正常", detail: "\`xomc-ha-manager status\` 显示 MASTER / BACKUP。", critical: true}, {title: "数据库复制无延迟"}, {title: "备份配置已导出"}], "切换前检查")
+risk = Callout("出现双主时立即停止演练并联系支持。", "warning")`
   },
   {
-    title: "Numbers, trends and status",
-    lead: "用户问「上个月网络质量怎么样」：头条指标 + 趋势图。",
+    title: "Calculating or estimating",
+    lead: "「这个站能覆盖多远」— a known formula with the user's numbers: Calculator. Inputs default to the user's values, the main result is primary, and a sweep shows the key trade-off.",
+    code: `surface("coverage-calc")
+root = Card(calc)
+calc = Calculator([{key: "ptx", label: "发射功率", value: 43, unit: "dBm", min: 20, max: 49, step: 1}, {key: "gain", label: "天线增益", value: 15, unit: "dBi", min: 0, max: 21, step: 0.5}, {key: "sens", label: "接收灵敏度", value: -100, unit: "dBm", min: -125, max: -80, step: 1}, {key: "margin", label: "衰落+穿透余量", value: 20, unit: "dB", min: 0, max: 40, step: 1}, {key: "f", label: "频率", value: 3500, unit: "MHz", options: [{label: "900", value: 900}, {label: "1800", value: 1800}, {label: "3500", value: 3500}]}, {key: "n", label: "环境", value: 3.5, options: [{label: "郊区 n=3", value: 3}, {label: "城区 n=3.5", value: 3.5}, {label: "密集城区 n=4", value: 4}]}], [{key: "mapl", label: "最大允许路损", formula: "ptx + gain - sens - margin", unit: "dB", precision: 1}, {key: "d", label: "估算覆盖半径", formula: "10 ^ ((mapl - 32.45 - 20 * log10(f)) / (10 * n))", unit: "km", precision: 2, primary: true}], "单站覆盖估算", "对数距离路损模型：PL = 32.45 + 20·log10(f MHz) + 10·n·log10(d km)，n 为路损指数。未计地形、建筑遮挡和上行受限，用于方案初估，需以现场测试校准。", {input: "margin", output: "d"})`
+  },
+  {
+    title: "Parallel ideas",
+    lead: "「6G 对生活有什么影响」— points that are not a sequence: Highlights with icons.",
+    code: `surface("6g-impact")
+root = Card(tiles)
+tiles = Highlights([{icon: "brain", title: "AI 原生网络", detail: "网络自己调度和修复。"}, {icon: "satellite", title: "空天地一体", detail: "海上、山区也有连接。"}, {icon: "eye", title: "通信感知融合", detail: "基站顺带感知位置和动作。"}, {icon: "stethoscope", title: "远程医疗", detail: "毫秒级时延支持远程操作。"}], 2)`
+  },
+  {
+    title: "Numbers over time or by category",
+    lead: "「上个月网络质量怎么样」— real series data: Metric tiles with trend, then a Chart.",
     code: `surface("kpi-month")
 $/trend = [{label: "第1周", 掉话率: 0.42, 切换失败率: 1.1}, {label: "第2周", 掉话率: 0.38, 切换失败率: 0.9}, {label: "第3周", 掉话率: 0.51, 切换失败率: 1.4}, {label: "第4周", 掉话率: 0.33, 切换失败率: 0.8}]
 root = Card(col)
 col = Column([kpis, chart])
-kpis = Row([k1, k2, k3])
+kpis = Row([k1, k2])
 k1 = Metric("接通率", "99.2%", "+0.3%", "positive", trend=[98.6, 98.8, 98.7, 99.0, 99.2], weight=1)
-k2 = Metric("掉话率", "0.41%", "-0.05%", "positive", weight=1)
-k3 = Metric("平均时延", "38 ms", "+4 ms", "negative", weight=1)
+k2 = Metric("平均时延", "38 ms", "+4 ms", "negative", weight=1)
 chart = Chart("line", $/trend, "每周掉话率与切换失败率", "%")`
   },
   {
-    title: "Specifications and facts",
-    lead: "用户问某型号的参数：键值表，不要写成长段落。",
-    code: `surface("spec-sheet")
-root = Card(col)
-col = Column([head, specs, more])
-head = Row([Text("### Nova 233 规格"), Badge("室外型", "info")], "spaceBetween")
-specs = KeyValue([{label: "频段", value: "B42 / B43"}, {label: "最大功率", value: "2 × 10 W"}, {label: "带宽", value: "最高 **100 MHz**"}, {label: "供电", value: "PoE++ / DC -48V"}, {label: "防护", value: "IP67"}, {label: "重量", value: "≈ 6 kg"}], 2)
-more = Collapsible("安装限制", Text("- 抱杆直径 50–110 mm\\n- 工作温度 -40 ~ 55 ℃"))`
+    title: "One topic, several angles",
+    lead: "「1G 到 6G 的发展和影响」— different aspects of one topic: Tabs, each tab in its own shape.",
+    code: `surface("g-history")
+root = Card(tabs)
+tabs = Tabs([{title: "演进", child: "line"}, {title: "6G 影响", child: "impact"}])
+line = Timeline([{title: "1G 模拟语音", time: "1980s"}, {title: "2G 数字语音与短信", time: "1990s"}, {title: "4G 移动互联网", time: "2010s"}, {title: "6G 智能连接", time: "2030 前后", status: "current"}])
+impact = Highlights([{icon: "bot", title: "智能体随时在线"}, {icon: "globe", title: "全球无缝覆盖"}], 2)`
   },
   {
-    title: "Collecting parameters for the next step",
-    lead: "需要用户补充信息时：给一个小表单，按钮把填好的值带进下一条消息。",
-    code: `surface("link-form")
-$/form = {freq: "", distance: "", height: ""}
+    title: "A device and its specs",
+    lead: "Specs of one product: a Figure when the knowledge base has its picture (the same path you would use in a Markdown image), then KeyValue.",
+    code: `surface("nova-spec")
 root = Card(col)
-col = Column([title, freq, distance, height, go])
-title = Text("### 链路预算参数")
-freq = TextField("频率 (MHz)", $/form/freq, "例如 3500", "number", checks=[?required("请填写频率")])
-distance = TextField("距离 (km)", $/form/distance, "例如 2", "number")
-height = TextField("天线挂高 (m)", $/form/height, "例如 30", "number")
-go = Button(Text("计算链路预算"), "primary", Event("calc", {freq: $/form/freq}, userMessage=formatString("请按频率 \${/form/freq} MHz、距离 \${/form/distance} km、挂高 \${/form/height} m 计算链路预算")))`
+col = Column([photo, specs])
+photo = Figure("/usr/local/agent-studio/data/knowledge-sets/Docs/Product-Document/Nova233/media/front.png", "Nova 233 前面板")
+specs = KeyValue([{label: "频段", value: "B42 / B43"}, {label: "最大功率", value: "2 × 10 W"}, {label: "供电", value: "PoE++"}, {label: "防护", value: "IP67"}], 2)`
   },
   {
-    title: "Composition: share and progress",
-    lead: "部分占比和进度可以组合使用。",
-    code: `surface("rollout")
+    title: "The user decides the next step",
+    lead: "When the next step needs the user's choice and no formula applies: a small form; the button drafts the follow-up request.",
+    code: `surface("next-step")
+$/form = {scene: ""}
 root = Card(col)
-col = Column([title, mix, p1, p2])
-title = Text("### 升级进度")
-mix = Chart("donut", [{label: "已升级", 站点: 128}, {label: "升级中", 站点: 12}, {label: "待升级", 站点: 60}], "站点状态", "个")
-p1 = Progress("雅加达", 86, 100, "success")
-p2 = Progress("泗水", 41, 100, "warning", "41 / 100，传输待扩容")`
+col = Column([scene, go])
+scene = ChoicePicker("部署场景", "mutuallyExclusive", [{label: "室内工厂", value: "室内工厂"}, {label: "室外园区", value: "室外园区"}], $/form/scene, "chips")
+go = Button(Text("按这个场景出方案"), "primary", Event("plan", {scene: $/form/scene}, userMessage=formatString("按\${/form/scene}场景给我一份部署方案")))`
   }
 ];
 
-const COMPONENT_GUIDE = `| Content in the answer | Use |
+const SHAPE_GUIDE = `| The answer is… | Form |
 | --- | --- |
-| options, products or plans compared on several attributes | \`Table\` (highlight the recommended row) |
-| headline numbers, KPIs, totals, before/after | a \`Row\` of \`Metric\`s (add \`trend=[…]\` when you have the history) |
-| values over time, rankings, category comparisons, parts of a whole | \`Chart\` (line/area, hbar, bar, pie/donut) |
-| ordered steps, procedures, rollout plans, history, schedules | \`Timeline\` (status for progress, time for dates) |
-| specs, parameters, facts about one thing | \`KeyValue\` |
-| status, category, verdict tags | \`Badge\` |
-| completion, quota, share of a target | \`Progress\` |
-| a conclusion, tip, risk, caveat or must-not-do | \`Callout\` with the matching tone |
-| commands, configuration, code the user will copy | \`CodeBlock\` |
-| secondary detail the user may skip | \`Collapsible\` |
-| alternative views of the same topic (by region, by role) | \`Tabs\` |
-| the user must pick, fill in or tick something next | \`Button\`, \`TextField\`, \`ChoicePicker\`, \`CheckBox\`, \`Slider\`, \`DateTimeInput\` |`;
+| a verdict, a yes/no, one result | \`Summary\` with the verdict's tone, then the reasons |
+| a few figures it turns on (capacity, power, rate, count, cost) | a \`Row\` of \`Metric\` tiles, often under a \`Summary\` |
+| a choice between 2–4 options | \`Compare\` with \`recommend\`; a \`Table\` only for 5+ options or many attributes |
+| a fault, symptom or "why" | \`Diagnosis\`: likely causes ranked, each with how to confirm and fix |
+| a procedure in order | \`Timeline\` (status for progress), \`CodeBlock\` for commands |
+| checks to verify or prepare | \`Checklist\` (\`critical\` for must-pass items) |
+| a calculation or estimate with a known method | \`Calculator\`: the user's numbers as defaults, the main result \`primary\`, a \`sweep\` for the key trade-off |
+| parallel ideas, features, impacts, principles | \`Highlights\` with icons |
+| values over time, rankings, shares | \`Metric\` tiles with \`trend\`, \`Chart\` |
+| specs of one thing | \`Figure\` if the knowledge base has its picture, \`KeyValue\` (2 columns) |
+| one topic from several angles (history and impact, by role, by region) | \`Tabs\`, each tab in its own form |
+| status of several things, completion | \`Badge\`, \`Progress\` |
+| detail the user may skip | \`Collapsible\` |
+| a choice or input the user must give next | \`ChoicePicker\`, \`TextField\`, \`CheckBox\`, \`Slider\`, \`DateTimeInput\` + \`Button\` |`;
 
 /**
  * Builds runtime-skills/a2ui/SKILL.md: agent-studio's design principles and
@@ -132,42 +155,47 @@ ${example.code}
 
   return `---
 name: a2ui
-description: Native UI cards (tables, charts, metrics, timelines, callouts, forms) inside Agent Studio portal replies. Use only when this turn's runtime context says an A2UI renderer is available.
+description: Native UI cards (verdicts, metrics, comparisons, diagnoses, checklists, live calculators, charts, timelines, forms) inside Agent Studio portal replies. Use only when this turn's runtime context says an A2UI renderer is available.
 ---
 
 # Agent Studio A2UI cards
 
-The Agent Studio portal renders A2UI v1.0 blocks inside your reply as native, theme-aware UI: tables, charts, metric tiles, timelines, callouts, key-value sheets, code blocks, buttons and form fields. A block is A2UI Express text between literal \`<a2ui>\` and \`</a2ui>\` lines inside your normal Markdown reply.
+The Agent Studio portal renders A2UI v1.0 blocks inside your reply as native, theme-aware UI: verdict banners, metric tiles, side-by-side comparisons, ranked diagnoses, checklists, live calculators, icon highlights, figures, charts, tables, timelines, key-value sheets, code blocks, buttons and form fields. A block is A2UI Express text between literal \`<a2ui>\` and \`</a2ui>\` lines inside your normal Markdown reply.
 
 Use A2UI only when this turn's runtime context says "A2UI renderer: available". Other channels (DingTalk, Zendesk, CREST, API) show the raw text, so never write \`<a2ui>\` there.
 
-## Design principles
+## How to design a card
 
-1. **Structure goes in the card.** Whenever an answer has structure — options to compare, numbers, a trend, steps, a plan, specs, statuses, risks, several parallel points — present that structure as one card instead of Markdown bullets or tables. You decide the layout; there is no fixed template.
-2. **Lead, card, follow-up.** Open with one or two sentences of Markdown that give the direct answer or conclusion, put the substance in the card, and add a short Markdown note after it only if needed. Do not repeat the card's content in Markdown and do not describe the card.
-3. **Pick components by the content's job** (guide below). Prefer the most specific component: a comparison is a \`Table\`, not Text rows; a number that matters is a \`Metric\`; a sequence is a \`Timeline\`; a risk is a \`Callout\`.
-4. **Keep it scannable.** One card per reply, usually 3–8 top-level parts. Short labels, no paragraphs longer than three lines inside the card. Put long or optional detail in a \`Collapsible\`. The card is at most 760 px wide and often viewed on a phone, so keep Rows to 2–4 items.
-5. **Accurate data only.** Every number, name and status in a card must come from the conversation, tools or knowledge you were given; never invent sample data to fill a chart or table. If you only have two or three numbers, use Metrics instead of a Chart.
-6. **Offer the next step when there is an obvious one** with a Button whose \`userMessage\` is the complete first-person request the user would send next. Buttons draft that text into the user's message box; nothing is sent until the user sends it.
-7. **Skip the card** for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, full documents, code files). Those stay plain Markdown.
-8. Write the card in the user's language. Never put secrets, tokens, internal file paths or other users' data in a card.
+Work in this order. The form comes from the content, so answers of different shapes should look different; there is no default layout.
 
-## Component guide
+1. **Read the shape.** Before writing, name what the answer is: a verdict, figures, a choice, a fault, a procedure, checks, a calculation, parallel ideas, a series, a spec sheet, several angles. Most answers have one main shape and one or two supporting ones.
+2. **Pick the form for each shape** from the table below. Prefer the specific component: options are a \`Compare\`, a "why" is a \`Diagnosis\`, checks are a \`Checklist\`, a formula is a \`Calculator\`, figures are \`Metric\` tiles.
+3. **Put the takeaway first.** When the answer has a verdict or key result, open the card with a \`Summary\` or \`Metric\` tiles, not a \`Text("### …")\` heading. Component titles replace heading Text.
+4. **Keep it focused.** One main form plus at most two supporting parts; 2–6 top-level parts. Long or optional detail goes in a \`Collapsible\` or the Markdown after the card. Rows hold 2–4 items; the card is at most 760 px wide and often on a phone.
+5. **Callouts are for real caveats.** Use one only for a risk, a must-not-do or an important condition (tone \`warning\` or \`danger\`). Do not close the card with an info Callout that restates the answer.
+6. **Make it live when you can.** If the user asks to calculate or estimate and you know the method, give a \`Calculator\` instead of a fixed number or a form that asks them to send values back. Use only formulas from the knowledge base or established engineering practice, and state the method and its limits in \`note\`.
+7. **Accurate data only.** Every number, name, status and image must come from the conversation, tools or knowledge you were given; never invent sample data. Two or three numbers are Metrics, not a Chart.
+8. **Around the card.** Open the reply with one or two sentences of Markdown (when the card starts with a Summary, one sentence of context is enough; do not repeat the verdict). Do not restate the card in Markdown. Sources and links go after the card.
+9. **Next step.** When there is an obvious next request, add a Button whose \`userMessage\` is that request in the user's words; it is drafted into the message box, never sent automatically.
+10. **Skip the card** for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, documents, code files).
+11. Write the card in the user's language. Never put secrets, tokens or other users' data in a card; file paths only as a \`Figure\` source.
 
-${COMPONENT_GUIDE}
+## Shape → form
 
-Text, Row, Column, List, Card and Divider lay things out; \`Text\` renders Markdown (\`Text("### 标题")\` for a heading, variant \`caption\` for small grey text).
+${SHAPE_GUIDE}
+
+Text, Row, Column, List, Card, Tabs, Modal and Divider lay things out; \`Text\` renders Markdown (variant \`caption\` for small grey text).
 
 ## Writing rules
 
 1. Start each block with \`surface("<short-unique-id>")\` and a \`root = Card(...)\`. Each block is self-contained: set every value it binds and never update or delete a surface from an earlier reply.
-2. Only these components exist: ${A2UI_ALLOWED_COMPONENTS.join(", ")}. There are no images, icons, video, audio or \`openUrl\`.
+2. Only these components exist: ${A2UI_ALLOWED_COMPONENTS.join(", ")}. Pictures only through \`Figure\` with a knowledge-base or conversation file path; icons only inside \`Highlights\`; no video, audio or \`openUrl\`.
 3. Put data inline (\`Table([...], [[...]])\`) or in the data model (\`$/rows = [...]\` then \`Table([...], $/rows)\`) — the data model reads better for longer lists.
    Quote map keys that are not plain identifiers — keys that start with a digit or contain spaces or symbols: \`{label: "雅加达", "4G": 120, "5G": 80}\`.
 4. In strings write \`\\n\` for a line break; a backslash at the end of a line is not a line continuation.
 5. \`userMessage\` may bring in form values with \`formatString("… \${/form/site} …")\`.
 6. Give every check a message in the user's language, e.g. \`?required("请填写站点")\`. Checks only mark fields; they never block a button.
-7. Before answering, validate the block once and fix every error it reports (do not mention this to the user):
+7. Before answering, validate the block and fix every ERROR. The validator also prints DESIGN HINT lines about overused or mismatched forms: apply the ones that fit this content and validate again (do not mention this to the user):
 
    \`\`\`bash
    node <this skill's directory>/scripts/validate-a2ui.mjs - <<'A2UI'
@@ -177,9 +205,9 @@ Text, Row, Column, List, Card and Divider lay things out; \`Text\` renders Markd
    A2UI
    \`\`\`
 
-## Examples
+## Patterns
 
-These show different kinds of answers; combine components freely for yours.
+Each pattern shows one shape. They are fragments to combine, not templates: a real answer often joins two (a Summary over a Compare, Metrics over a Diagnosis), and an answer whose shape is not listed still follows the steps above.
 
 ${examples}
 

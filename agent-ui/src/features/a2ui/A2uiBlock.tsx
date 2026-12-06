@@ -1,5 +1,6 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ActionPayload } from "@a2ui/web_core";
+import { A2uiImageResolverContext, type A2uiImageResolver } from "./a2ui-image-context";
 import "./a2ui.css";
 
 const A2uiSurfaceView = lazy(() => import("./A2uiSurfaceView"));
@@ -54,8 +55,10 @@ export function A2uiBlock(props: {
   onFollowUp?: (followUp: A2uiFollowUp) => void;
   notice?: string;
   showErrorDetail?: boolean;
+  /** Turns `Figure` paths into loadable URLs; figures show only their caption without it. */
+  resolveImage?: A2uiImageResolver;
 }) {
-  const { code, complete, mode, onFollowUp, showErrorDetail } = props;
+  const { code, complete, mode, onFollowUp, showErrorDetail, resolveImage } = props;
   const [error, setError] = useState("");
   const [localNotice, setLocalNotice] = useState("");
   const notice = props.notice || localNotice;
@@ -99,7 +102,9 @@ export function A2uiBlock(props: {
     <div className="a2ui-block" data-a2ui-mode={mode} data-a2ui-streaming={complete ? undefined : true}>
       <A2uiLoadBoundary fallback={failed}>
         <Suspense fallback={<div className="a2ui-block-state">界面加载中…</div>}>
-          <A2uiSurfaceView code={code} complete={complete} onAction={handleAction} onStateChange={handleStateChange} />
+          <A2uiImageResolverContext.Provider value={resolveImage ?? null}>
+            <A2uiSurfaceView code={code} complete={complete} onAction={handleAction} onStateChange={handleStateChange} />
+          </A2uiImageResolverContext.Provider>
         </Suspense>
       </A2uiLoadBoundary>
       {error ? failed : null}
