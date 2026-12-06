@@ -35,6 +35,7 @@ describe("A2UI portal pilot gating", () => {
     expect(hint).toHaveLength(1);
     expect(hint[0]).toBe(a2uiPortalRuntimeHint());
     expect(hint[0]).toContain(path.join(A2UI_SKILL_DIR, "SKILL.md"));
+    expect(hint[0]).toMatch(/about \d+k tokens, so allow at least \d+k output tokens/);
     expect(hint[0]).toContain(path.join(A2UI_SKILL_DIR, "scripts", "validate-a2ui.mjs"));
   });
 

@@ -1,5 +1,6 @@
 import { SkillGenerator } from "@a2ui/agent";
 import { a2uiCompileCatalog, createA2uiExpressFormat } from "./a2ui-catalog";
+import { PORTAL_A2UI_COMPONENT_NAMES } from "./a2ui-portal-components";
 
 /**
  * Pattern fragments in the skill. Each is a small, complete card that shows
@@ -217,12 +218,12 @@ ${item.code}
  * Regenerate with `npm run build:a2ui-skill` (agent-ui) after upgrading
  * @a2ui/* or changing the catalog; a test fails on drift.
  */
-export function buildA2uiSkillMarkdown(versions: { agent: string; webCore: string }): string {
+function fullContract(): string {
   const format = createA2uiExpressFormat();
   const generated = new SkillGenerator(format)
     .generateSkill({ name: "a2ui", description: "A2UI Express contract", catalogs: [a2uiCompileCatalog()] })
     .toMarkdown();
-  const contract = generated
+  return generated
     .replace(/^---\n[\s\S]*?\n---\n+/, "")
     .replace(/^# A2UI Express DSL Output Contract\n+/, "")
     .replace("You must output the user interface using A2UI Express.\n\n", "")
@@ -233,6 +234,64 @@ export function buildA2uiSkillMarkdown(versions: { agent: string; webCore: strin
       "Use these exact positional signatures to instantiate components. Do not output property keys. `weight` (optional, static) is the flex-grow share of a direct child of a Row or Column, e.g. `weight=1` on each item to split a Row evenly:"
     )
     .trim();
+}
+
+/**
+ * The contract with short property notes, so SKILL.md fits in one read (the
+ * agent's shell output is capped, and a cut-off middle loses the techniques).
+ * Agent Studio's components keep their notes (data shapes, enums with
+ * meaning); basic components keep data shapes and enum values only. The full
+ * text is references/a2ui-contract.md.
+ */
+function compactContract(contract: string): string {
+  const own = new Set<string>(PORTAL_A2UI_COMPONENT_NAMES);
+  let component = "";
+  const out: string[] = [];
+  let inComponents = false;
+  for (const line of contract.split("\n")) {
+    if (line.startsWith("## ")) inComponents = line.startsWith("## Positional Component Signatures");
+    const signature = /^• ([A-Za-z]+)\(/.exec(line);
+    if (signature) component = signature[1];
+    const note = /^ {2}- ([A-Za-z]+): (.*)$/.exec(line);
+    if (!inComponents || !note) {
+      out.push(line);
+      continue;
+    }
+    const [, prop, text] = note;
+    if (own.has(component)) {
+      // Keep what the signature cannot say; drop self-explanatory optional labels.
+      if (/[[{`]|Must be one of|one of/.test(text) || !/^Optional\b/.test(text) || text.length > 90) out.push(line);
+      continue;
+    }
+    const choices = /Must be one of: (.*)$/.exec(text);
+    if (choices) out.push(`  - ${prop}: ${choices[1]}`);
+    else if (/[[{]/.test(text) && prop !== "Description") out.push(line);
+  }
+  return out.join("\n");
+}
+
+/** references/a2ui-patterns.md: example answers of common shapes. */
+export function buildA2uiPatternsMarkdown(): string {
+  return `# A2UI patterns
+
+Example answers of common shapes, for the Agent Studio portal. They are fragments to combine and vary, not templates: a real answer often joins two, and an answer whose shape is not listed still follows the design steps in SKILL.md.
+
+${A2UI_SKILL_EXAMPLES.map(block).join("\n\n")}
+`;
+}
+
+/** references/a2ui-contract.md: the full generated contract with every property note. */
+export function buildA2uiContractMarkdown(versions: { agent: string; webCore: string }): string {
+  return `# A2UI Express contract (full)
+
+Generated from @a2ui/agent ${versions.agent} and @a2ui/web_core ${versions.webCore}. SKILL.md has the same contract with shorter property notes.
+
+${fullContract()}
+`;
+}
+
+export function buildA2uiSkillMarkdown(versions: { agent: string; webCore: string }): string {
+  const contract = compactContract(fullContract());
 
   return `---
 name: a2ui
@@ -275,15 +334,12 @@ ${BUILDING_BLOCKS}
 
 ${A2UI_SKILL_TECHNIQUES.map(block).join("\n\n")}
 
-## Patterns
-
-Answers of common shapes. They are fragments to combine and vary, not templates: a real answer often joins two, and an answer whose shape is not listed still follows the steps above.
-
-${A2UI_SKILL_EXAMPLES.map(block).join("\n\n")}
-
 ## More examples
 
-\`references/a2ui-gallery.md\` (next to this file) holds the ~40 example cards that ship with A2UI v1.0 — contact cards, flight status, music player, forms with validation, list templates, modals, dashboards — rewritten for this catalog. Search it when you want a technique you have not used before (e.g. \`grep -n "Shows:.*list template" references/a2ui-gallery.md\`); borrow techniques, not content.
+In \`references/\` next to this file (read them when useful; the steps above are enough to design):
+- \`a2ui-patterns.md\` — complete answers of common shapes: a verdict with its figures, options compared, a fault diagnosed, checks, a live calculator, parallel ideas, a series, several angles, a spec sheet, a next-step form.
+- \`a2ui-gallery.md\` — the ~40 example cards that ship with A2UI v1.0 (contact card, flight status, music player, validated forms, list templates, modals, dashboards) rewritten for this catalog. Search it for a technique you have not used (e.g. \`grep -n "Shows:.*list template" references/a2ui-gallery.md\`); borrow techniques, not content.
+- \`a2ui-contract.md\` — the contract below with every property note.
 
 ## Writing rules
 
@@ -304,7 +360,7 @@ ${A2UI_SKILL_EXAMPLES.map(block).join("\n\n")}
 
 ## A2UI Express contract
 
-Generated from @a2ui/agent ${versions.agent} and @a2ui/web_core ${versions.webCore} for the full A2UI v1.0 basic catalog plus Agent Studio's components.
+Generated from @a2ui/agent ${versions.agent} and @a2ui/web_core ${versions.webCore} for the full A2UI v1.0 basic catalog plus Agent Studio's components (basic components' notes shortened; full text in references/a2ui-contract.md).
 
 ${contract}
 `;

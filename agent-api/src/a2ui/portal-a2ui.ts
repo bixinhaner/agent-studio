@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,13 +52,37 @@ export function isA2uiEnabledForPortalActor(access: A2uiPortalAccess, actor: A2u
   return access.internal && isInternalPortalActor(actor);
 }
 
+const skillTokenCache = new Map<string, number>();
+
+/**
+ * Rough size of SKILL.md in tokens, rounded up to a thousand. The agent caps
+ * each shell read by its own guess (2.5k–10k tokens were seen) and a capped
+ * read drops the middle of the file, so the hint says how much to allow.
+ */
+export function a2uiSkillTokenEstimate(skillDir: string = A2UI_SKILL_DIR): number {
+  const file = path.join(skillDir, "SKILL.md");
+  const cached = skillTokenCache.get(file);
+  if (cached) return cached;
+  let estimate = 10000;
+  try {
+    const text = fs.readFileSync(file, "utf8");
+    const cjk = (text.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length;
+    estimate = Math.ceil(((text.length - cjk) / 3.6 + cjk * 1.2) / 1000) * 1000;
+  } catch {
+    // keep the default
+  }
+  skillTokenCache.set(file, estimate);
+  return estimate;
+}
+
 export function a2uiPortalRuntimeHint(skillDir: string = A2UI_SKILL_DIR): string {
+  const tokens = a2uiSkillTokenEstimate(skillDir);
   return [
     "A2UI renderer: available in this portal chat (A2UI v1.0, full basic catalog plus Agent Studio components). The portal renders A2UI Express, written between literal <a2ui> and </a2ui> lines, as native UI inside your answer: cards and dashboards, verdict banners, metric tiles, comparisons, diagnoses, checklists, live calculators, charts, tables, timelines, icons, images, video, audio, list templates, tabs, modals, inputs bound to live values, buttons and links.",
     "Present the substance of every answer that has structure this way, and design the interface from the content's shape rather than habit: compose components freely (any root, nested cards, side-by-side panels, templates over data, inputs driving other components, detail in modals or tabs). Answers of different shapes should look different. One block is usual; several blocks with Markdown between them suit answers with distinct parts.",
     "Open with one or two sentences of Markdown, put the structure in the UI instead of Markdown bullets or tables, and do not repeat the UI's content in Markdown.",
     "Skip A2UI only for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, documents, code files).",
-    `If you have not read it in this conversation, read ${path.join(skillDir, "SKILL.md")} before your first block (its references/a2ui-gallery.md has more examples); validate each block with (fix errors, apply the design hints that fit): node ${path.join(skillDir, "scripts", "validate-a2ui.mjs")} - <<'A2UI' … A2UI.`
+    `If you have not read it in this conversation, read all of ${path.join(skillDir, "SKILL.md")} before your first block: it is about ${tokens / 1000}k tokens, so allow at least ${(tokens + 2000) / 1000}k output tokens for the read (a smaller cap cuts out its middle, where the composition techniques are) or read it in parts; its references/ folder has patterns, the full contract and a gallery. Validate each block with (fix errors, apply the design hints that fit): node ${path.join(skillDir, "scripts", "validate-a2ui.mjs")} - <<'A2UI' … A2UI.`
   ].join(" ");
 }
 

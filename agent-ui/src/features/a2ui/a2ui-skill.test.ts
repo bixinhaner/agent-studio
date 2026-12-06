@@ -7,7 +7,7 @@ import { a2uiCompileCatalog, a2uiMissingBasicComponents } from "./a2ui-catalog";
 import { compileA2uiBlock } from "./a2ui-compiler";
 import { buildA2uiGalleryMarkdown } from "./a2ui-gallery";
 import { splitA2uiBlocks } from "./a2ui-markdown";
-import { A2UI_SKILL_EXAMPLES, A2UI_SKILL_TECHNIQUES, buildA2uiSkillMarkdown } from "./a2ui-skill";
+import { A2UI_SKILL_EXAMPLES, A2UI_SKILL_TECHNIQUES, buildA2uiContractMarkdown, buildA2uiPatternsMarkdown, buildA2uiSkillMarkdown } from "./a2ui-skill";
 
 const uiRoot = path.resolve(__dirname, "..", "..", "..");
 const skillRoot = path.resolve(uiRoot, "..", "agent-api", "runtime-skills", "a2ui");
@@ -39,6 +39,19 @@ describe("runtime-skills/a2ui", () => {
     expect(committed).toBe(buildA2uiSkillMarkdown(versions));
   });
 
+  it("the references match the catalog (run npm run build:a2ui-skill)", () => {
+    const ref = (name: string) => fs.readFileSync(path.join(skillRoot, "references", name), "utf8");
+    expect(ref("a2ui-patterns.md")).toBe(buildA2uiPatternsMarkdown());
+    expect(ref("a2ui-contract.md")).toBe(buildA2uiContractMarkdown(versions));
+  });
+
+  it("SKILL.md stays within about 10k tokens (the per-turn hint tells the agent to allow its size when reading)", () => {
+    const markdown = buildA2uiSkillMarkdown(versions);
+    // Same rough estimate as agent-api's a2uiSkillTokenEstimate (conservative against o200k: 9.2k real for 35 KB).
+    const cjk = (markdown.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length;
+    expect((markdown.length - cjk) / 3.6 + cjk * 1.2).toBeLessThan(10000);
+  });
+
   it("the gallery matches the examples shipped with the installed @a2ui/web_core", () => {
     const committed = fs.readFileSync(path.join(skillRoot, "references", "a2ui-gallery.md"), "utf8");
     expect(committed).toBe(buildA2uiGalleryMarkdown(readOfficialA2uiExamples(uiRoot), versions.webCore));
@@ -54,9 +67,9 @@ describe("runtime-skills/a2ui", () => {
     expect(a2uiMissingBasicComponents()).toEqual([]);
   });
 
-  it("every technique and pattern in the skill compiles and passes the renderer's checks", () => {
-    const count = expectBlocksRender(buildA2uiSkillMarkdown(versions));
-    expect(count).toBe(A2UI_SKILL_EXAMPLES.length + A2UI_SKILL_TECHNIQUES.length);
+  it("every technique and pattern compiles and passes the renderer's checks", () => {
+    expect(expectBlocksRender(buildA2uiSkillMarkdown(versions))).toBe(A2UI_SKILL_TECHNIQUES.length);
+    expect(expectBlocksRender(buildA2uiPatternsMarkdown())).toBe(A2UI_SKILL_EXAMPLES.length);
   });
 
   it("every gallery card compiles and passes the renderer's checks", () => {
