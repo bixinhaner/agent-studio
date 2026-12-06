@@ -1913,19 +1913,23 @@ li[data-open] .a2ui-x-diagnosis-chevron {
 }
 
 .a2ui-x-calc-input-head label {
+  flex: 1 1 auto;
   min-width: 0;
+  line-height: 1.4;
   color: var(--a2ui-x-text-2);
   font-size: 12.5px;
 }
 
 .a2ui-x-calc-number {
   display: inline-flex;
+  flex: none;
   align-items: baseline;
   gap: 3px;
+  white-space: nowrap;
 }
 
 .a2ui-x-calc-number input {
-  width: 76px;
+  width: 68px;
   padding: 2px 6px;
   border: 0;
   border-radius: 7px;
@@ -1947,6 +1951,7 @@ li[data-open] .a2ui-x-diagnosis-chevron {
 .a2ui-x-calc-unit {
   color: var(--a2ui-x-text-3);
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .a2ui-x-calc-slider {
