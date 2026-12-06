@@ -25,7 +25,7 @@ Use A2UI only when this turn's runtime context says "A2UI renderer: available". 
 | Content in the answer | Use |
 | --- | --- |
 | options, products or plans compared on several attributes | `Table` (highlight the recommended row) |
-| headline numbers, KPIs, totals, before/after | a `Row` of `Metric`s |
+| headline numbers, KPIs, totals, before/after | a `Row` of `Metric`s (add `trend=[…]` when you have the history) |
 | values over time, rankings, category comparisons, parts of a whole | `Chart` (line/area, hbar, bar, pie/donut) |
 | ordered steps, procedures, rollout plans, history, schedules | `Timeline` (status for progress, time for dates) |
 | specs, parameters, facts about one thing | `KeyValue` |
@@ -107,7 +107,7 @@ $/trend = [{label: "第1周", 掉话率: 0.42, 切换失败率: 1.1}, {label: "�
 root = Card(col)
 col = Column([kpis, chart])
 kpis = Row([k1, k2, k3])
-k1 = Metric("接通率", "99.2%", "+0.3%", "positive", weight=1)
+k1 = Metric("接通率", "99.2%", "+0.3%", "positive", trend=[98.6, 98.8, 98.7, 99.0, 99.2], weight=1)
 k2 = Metric("掉话率", "0.41%", "-0.05%", "positive", weight=1)
 k3 = Metric("平均时延", "38 ms", "+4 ms", "negative", weight=1)
 chart = Chart("line", $/trend, "每周掉话率与切换失败率", "%")
@@ -297,12 +297,13 @@ Use these exact positional signatures to instantiate components. Do not output p
   - children: Defines the children. Use an array of strings for a fixed set of children, or a template object to generate children from a data list.
   - direction: The direction in which the list items are laid out. Must be one of: 'vertical', 'horizontal'
   - align: Defines the alignment of children along the cross axis. Must be one of: 'start', 'center', 'end', 'stretch'
-• Metric(label, value, delta?, tone? (static), caption?, weight? (static))
+• Metric(label, value, delta?, tone? (static), caption?, trend?, weight? (static))
   - label: What is measured.
   - value: The headline value with its unit, such as "98.6%" or "1.2 Gbps".
   - delta: Optional change or comparison, such as "+12% 环比".
   - tone: Whether the delta is good, bad or neutral for the user (higher latency is negative). Must be one of: 'positive', 'negative', 'neutral'
   - caption: Optional short context under the value.
+  - trend: Optional array of 5–24 numbers, oldest first, drawn as a small trend line under the value. Only use real data.
 • Modal(trigger (static), content (static), weight? (static))
   - trigger: The ID of the component that opens the modal when interacted with (e.g., a button).
   - content: The ID of the component to be displayed inside the modal.

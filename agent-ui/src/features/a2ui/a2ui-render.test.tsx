@@ -105,7 +105,7 @@ root = Card(col)
 col = Column([head, metrics, table, chart, pie, steps, kv, note, code, more])
 head = Row([Text("### 季度概览"), Badge("已达标", "success")], "spaceBetween")
 metrics = Row([m1, m2])
-m1 = Metric("收入", "38 万元", "+12% 环比", "positive", weight=1)
+m1 = Metric("收入", "38 万元", "+12% 环比", "positive", trend=[30, 33, 31, 38], weight=1)
 m2 = Metric("平均时延", "42 ms", "+5 ms", "negative", weight=1)
 table = Table(["方案", "价格", "带宽"], [["Lite", "¥99", 100], ["**Pro**", "¥299", 1000]], "数据来源：报价单", "Pro")
 chart = Chart("line", $/trend, "收入与成本", "万元")
@@ -133,6 +133,8 @@ describe("agent-studio components", () => {
     expect(root.querySelectorAll(".a2ui-x-chart path.a2ui-x-line")).toHaveLength(2);
     expect(root.querySelectorAll(".a2ui-x-slice")).toHaveLength(2);
     expect(root.querySelector(".a2ui-x-metric-delta[data-tone='negative']")?.textContent).toContain("+5 ms");
+    expect(root.querySelectorAll(".a2ui-x-spark")).toHaveLength(1);
+    expect(root.querySelector("tr[data-highlight] .a2ui-x-pick")?.textContent).toBe("推荐");
     expect(root.querySelector(".a2ui-x-timeline-item[data-status='current']")?.textContent).toContain("1 天");
     expect(root.querySelector(".a2ui-x-kv[data-columns='2']")?.textContent).toContain("B40");
     expect(root.querySelector(".a2ui-x-callout[data-tone='warning']")?.textContent).toContain("备份");

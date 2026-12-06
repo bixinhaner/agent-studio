@@ -39,7 +39,7 @@ $/trend = [{label: "第1周", 掉话率: 0.42, 切换失败率: 1.1}, {label: "�
 root = Card(col)
 col = Column([kpis, chart])
 kpis = Row([k1, k2, k3])
-k1 = Metric("接通率", "99.2%", "+0.3%", "positive", weight=1)
+k1 = Metric("接通率", "99.2%", "+0.3%", "positive", trend=[98.6, 98.8, 98.7, 99.0, 99.2], weight=1)
 k2 = Metric("掉话率", "0.41%", "-0.05%", "positive", weight=1)
 k3 = Metric("平均时延", "38 ms", "+4 ms", "negative", weight=1)
 chart = Chart("line", $/trend, "每周掉话率与切换失败率", "%")`
@@ -83,7 +83,7 @@ p2 = Progress("泗水", 41, 100, "warning", "41 / 100，传输待扩容")`
 const COMPONENT_GUIDE = `| Content in the answer | Use |
 | --- | --- |
 | options, products or plans compared on several attributes | \`Table\` (highlight the recommended row) |
-| headline numbers, KPIs, totals, before/after | a \`Row\` of \`Metric\`s |
+| headline numbers, KPIs, totals, before/after | a \`Row\` of \`Metric\`s (add \`trend=[…]\` when you have the history) |
 | values over time, rankings, category comparisons, parts of a whole | \`Chart\` (line/area, hbar, bar, pie/donut) |
 | ordered steps, procedures, rollout plans, history, schedules | \`Timeline\` (status for progress, time for dates) |
 | specs, parameters, facts about one thing | \`KeyValue\` |

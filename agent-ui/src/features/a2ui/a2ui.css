@@ -139,3 +139,453 @@
   border-color: var(--a2ui-color-border);
   outline-color: var(--a2ui-color-border);
 }
+
+/* ================================================================
+ * Card theme for the A2UI basic elements (light DOM Lit elements).
+ * One outer card per reply carries the depth: a soft shadow, a brand
+ * wash and a thin brand line along the top. Everything inside is flat
+ * (single closed border), separated by tone rather than more borders.
+ * ================================================================ */
+.a2ui-block {
+  --a2ui-card-radius: 16px;
+  --a2ui-inner-radius: 12px;
+  --a2ui-control-radius: 10px;
+  --a2ui-column-gap: 14px;
+  --a2ui-row-gap: 12px;
+  --a2ui-spacing-m: 8px;
+  --a2ui-text-caption-color: var(--portal-text-2, #6b7280);
+  --a2ui-text-color-text: var(--portal-text-1, #111827);
+  --a2ui-label-font-weight: 500;
+  --a2ui-label-font-size: 13px;
+  --a2ui-x-card-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 14px 36px -18px rgb(15 23 42 / 0.22);
+  --a2ui-x-focus-ring: 0 0 0 3px color-mix(in oklab, var(--a2ui-color-primary) 22%, transparent);
+}
+
+:root[data-portal-theme="dark"] .a2ui-block {
+  --a2ui-x-card-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -20px rgb(0 0 0 / 0.7);
+}
+
+.a2ui-surface-host > a2ui-card,
+.a2ui-surface-host > * {
+  display: block;
+}
+
+/* Outer card */
+.a2ui-surface-host > a2ui-card > .a2ui-card {
+  position: relative;
+  margin: 0;
+  padding: 18px 20px 20px;
+  overflow: hidden;
+  border: 1px solid var(--portal-line, #e5e7eb);
+  border-radius: var(--a2ui-card-radius);
+  background:
+    radial-gradient(120% 90px at 0% 0%, color-mix(in oklab, var(--a2ui-color-primary) 7%, transparent), transparent 70%),
+    var(--portal-surface-1, #fff);
+  box-shadow: var(--a2ui-x-card-shadow);
+  color: var(--portal-text-1, #111827);
+}
+
+.a2ui-surface-host > a2ui-card > .a2ui-card::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--a2ui-color-primary),
+    color-mix(in oklab, var(--a2ui-color-primary) 35%, transparent) 60%,
+    transparent
+  );
+  content: "";
+}
+
+/* Cards inside the card are tone blocks, not another bordered box. */
+.a2ui-card .a2ui-card {
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--a2ui-inner-radius);
+  background: var(--portal-surface-2, #f7f7f8);
+  box-shadow: none;
+}
+
+.a2ui-block a2ui-basic-row {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Tiles in one row share its height. */
+.a2ui-block a2ui-basic-row:has(> * > .a2ui-x-item > :is(.a2ui-x-metric, .a2ui-x-callout, .a2ui-x-chart)) {
+  align-items: stretch;
+}
+
+/* Headings written as Text("### …") */
+.a2ui-block .a2ui-card :is(h1, h2, h3) {
+  margin: 0;
+  color: var(--portal-text-1, #111827);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.a2ui-block .a2ui-card h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.a2ui-block .a2ui-card .a2ui-card :is(h1, h2, h3) {
+  font-size: 15px;
+}
+
+.a2ui-block .a2ui-text-caption {
+  color: var(--portal-text-2, #6b7280);
+  font-size: 12.5px;
+}
+
+.a2ui-block .a2ui-markdown p {
+  text-wrap: pretty;
+}
+
+/* Buttons */
+.a2ui-block .a2ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  margin: 0;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: var(--a2ui-control-radius);
+  background: var(--portal-surface-3, #eff0f2);
+  color: var(--portal-text-1, #111827);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 100ms ease;
+  --_a2ui-text-color: var(--portal-text-1, #111827);
+}
+
+.a2ui-block .a2ui-button:hover {
+  background: color-mix(in oklab, var(--portal-surface-3, #eff0f2) 88%, var(--portal-text-1, #111827));
+}
+
+.a2ui-block .a2ui-button.a2ui-button-primary {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--a2ui-color-primary) 88%, white), var(--a2ui-color-primary));
+  box-shadow:
+    0 1px 2px color-mix(in oklab, var(--a2ui-color-primary) 40%, transparent),
+    0 6px 16px -8px color-mix(in oklab, var(--a2ui-color-primary) 70%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.2);
+  color: var(--a2ui-color-on-primary);
+  --_a2ui-text-color: var(--a2ui-color-on-primary);
+}
+
+.a2ui-block .a2ui-button.a2ui-button-primary:hover {
+  background: linear-gradient(180deg, var(--a2ui-color-primary), color-mix(in oklab, var(--a2ui-color-primary) 88%, black));
+}
+
+.a2ui-block .a2ui-button.a2ui-button-borderless {
+  min-height: 32px;
+  padding: 4px 6px;
+  background: transparent;
+  color: var(--a2ui-color-primary);
+  --_a2ui-text-color: var(--a2ui-color-primary);
+}
+
+.a2ui-block .a2ui-button.a2ui-button-borderless:hover {
+  background: color-mix(in oklab, var(--a2ui-color-primary) 9%, transparent);
+}
+
+.a2ui-block .a2ui-button:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.a2ui-block .a2ui-button:focus-visible,
+.a2ui-block .a2ui-tab-button:focus-visible,
+.a2ui-block .a2ui-chip:focus-visible {
+  outline: 2px solid var(--a2ui-color-primary);
+  outline-offset: 2px;
+}
+
+/* Action row at the end of the card: a quiet footer. */
+.a2ui-surface-host > a2ui-card > .a2ui-card > a2ui-basic-column > a2ui-basic-row:last-child:has(> a2ui-basic-button) {
+  margin-top: 2px;
+  padding-top: 14px;
+  border-top: 1px solid var(--portal-line-subtle, #f0f0f0);
+  gap: 8px;
+}
+
+/* Text inputs */
+.a2ui-block a2ui-basic-textfield {
+  gap: 6px;
+}
+
+.a2ui-block a2ui-basic-textfield > label,
+.a2ui-block .a2ui-date-time-label,
+.a2ui-block a2ui-basic-choicepicker > label,
+.a2ui-block .a2ui-slider-label {
+  color: var(--portal-text-1, #111827);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.a2ui-block :is(.a2ui-textfield, .a2ui-date-time-input, .a2ui-filter-input) {
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid var(--portal-line, #e5e7eb);
+  border-radius: var(--a2ui-control-radius);
+  background: var(--portal-surface-1, #fff);
+  color: var(--portal-text-1, #111827);
+  font: inherit;
+  font-size: 14px;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.a2ui-block textarea.a2ui-textfield {
+  min-height: 84px;
+  resize: vertical;
+}
+
+.a2ui-block :is(.a2ui-textfield, .a2ui-date-time-input, .a2ui-filter-input)::placeholder {
+  color: var(--portal-text-3, #9ca3af);
+}
+
+.a2ui-block :is(.a2ui-textfield, .a2ui-date-time-input, .a2ui-filter-input):hover {
+  border-color: color-mix(in oklab, var(--portal-line, #e5e7eb) 60%, var(--portal-text-3, #9ca3af));
+}
+
+.a2ui-block :is(.a2ui-textfield, .a2ui-date-time-input, .a2ui-filter-input):focus {
+  border-color: var(--a2ui-color-primary);
+  outline: none;
+  box-shadow: var(--a2ui-x-focus-ring);
+}
+
+.a2ui-block .a2ui-textfield.a2ui-invalid:not(:placeholder-shown) {
+  border-color: #dc3c3d;
+}
+
+.a2ui-block .a2ui-error-message {
+  color: #b42318;
+  font-size: 12px;
+}
+
+:root[data-portal-theme="dark"] .a2ui-block .a2ui-error-message {
+  color: #f39a9a;
+}
+
+/* Checkboxes: each item is a tappable tile; ticked items take the brand tint. */
+.a2ui-block .a2ui-checkbox-container {
+  margin: 0;
+}
+
+.a2ui-block label.a2ui-checkbox {
+  display: flex;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border-radius: var(--a2ui-control-radius);
+  background: var(--portal-surface-2, #f7f7f8);
+  color: var(--portal-text-1, #111827);
+  font-size: 14px;
+  font-weight: 400;
+  transition: background-color 150ms ease;
+}
+
+.a2ui-block label.a2ui-checkbox:hover {
+  background: var(--portal-surface-3, #eff0f2);
+}
+
+.a2ui-block label.a2ui-checkbox:has(input:checked) {
+  background: color-mix(in oklab, var(--a2ui-color-primary) 10%, var(--portal-surface-1, #fff));
+}
+
+.a2ui-block :is(label.a2ui-checkbox input, .a2ui-option-input, .a2ui-slider) {
+  accent-color: var(--a2ui-color-primary);
+}
+
+.a2ui-block label.a2ui-checkbox input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+/* Choice picker */
+.a2ui-block .a2ui-option-label {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--a2ui-control-radius);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.a2ui-block .a2ui-option-label:hover {
+  background: var(--portal-surface-2, #f7f7f8);
+}
+
+.a2ui-block .a2ui-chips-group {
+  gap: 8px;
+}
+
+.a2ui-block .a2ui-chip {
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--portal-surface-3, #eff0f2);
+  color: var(--portal-text-1, #111827);
+  font-size: 13px;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 100ms ease;
+}
+
+.a2ui-block .a2ui-chip:hover {
+  background: color-mix(in oklab, var(--portal-surface-3, #eff0f2) 88%, var(--portal-text-1, #111827));
+}
+
+.a2ui-block .a2ui-chip.a2ui-chip-selected {
+  background: color-mix(in oklab, var(--a2ui-color-primary) 14%, var(--portal-surface-1, #fff));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--a2ui-color-primary) 45%, transparent);
+  color: color-mix(in oklab, var(--a2ui-color-primary) 80%, var(--portal-text-1, #111827));
+  font-weight: 500;
+}
+
+.a2ui-block .a2ui-chip:active {
+  transform: scale(0.97);
+}
+
+/* Tabs: a segmented control. */
+.a2ui-block .a2ui-tab-bar {
+  display: inline-flex;
+  gap: 2px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 3px;
+  overflow-x: auto;
+  border: 0;
+  border-radius: 11px;
+  background: var(--portal-surface-3, #eff0f2);
+}
+
+.a2ui-block .a2ui-tab-button {
+  margin: 0;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--portal-text-2, #6b7280);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.a2ui-block .a2ui-tab-button:hover {
+  color: var(--portal-text-1, #111827);
+}
+
+.a2ui-block .a2ui-tab-button.a2ui-tab-button-active {
+  border: 0;
+  background: var(--portal-surface-1, #fff);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.12);
+  color: var(--portal-text-1, #111827);
+}
+
+.a2ui-block .a2ui-tab-content {
+  padding: 14px 0 0;
+}
+
+/* Slider */
+.a2ui-block .a2ui-slider-container {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.a2ui-block input.a2ui-slider {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+}
+
+.a2ui-block .a2ui-slider-header {
+  display: flex;
+  justify-content: space-between;
+}
+
+.a2ui-block .a2ui-slider-value {
+  color: var(--a2ui-color-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Divider */
+.a2ui-block .a2ui-divider {
+  margin: 2px 0;
+  border-top-color: var(--portal-line-subtle, #f0f0f0);
+}
+
+/* Modal */
+.a2ui-block .a2ui-modal-dialog {
+  border: 1px solid var(--portal-line, #e5e7eb);
+  border-radius: var(--a2ui-card-radius);
+  background: var(--portal-surface-1, #fff);
+  box-shadow: 0 24px 64px -24px rgb(15 23 42 / 0.45);
+  color: var(--portal-text-1, #111827);
+}
+
+/* The card arrives once, after it finishes streaming. */
+@keyframes a2ui-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.995);
+  }
+}
+
+.a2ui-block:not([data-a2ui-streaming]) .a2ui-surface-host > a2ui-card > .a2ui-card {
+  animation: a2ui-card-in 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.a2ui-block[data-a2ui-streaming] * {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a2ui-block *,
+  .a2ui-block *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .a2ui-surface-host > a2ui-card > .a2ui-card {
+    padding: 16px 14px 16px;
+  }
+
+  .a2ui-block .a2ui-button {
+    min-height: 44px;
+  }
+
+  .a2ui-surface-host > a2ui-card > .a2ui-card > a2ui-basic-column > a2ui-basic-row:last-child:has(> a2ui-basic-button) > a2ui-basic-button {
+    flex: 1 1 auto;
+  }
+
+  .a2ui-surface-host > a2ui-card > .a2ui-card > a2ui-basic-column > a2ui-basic-row:last-child:has(> a2ui-basic-button) .a2ui-button {
+    width: 100%;
+  }
+}

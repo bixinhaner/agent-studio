@@ -96,7 +96,7 @@ export function A2uiBlock(props: {
   );
 
   return (
-    <div className="a2ui-block" data-a2ui-mode={mode}>
+    <div className="a2ui-block" data-a2ui-mode={mode} data-a2ui-streaming={complete ? undefined : true}>
       <A2uiLoadBoundary fallback={failed}>
         <Suspense fallback={<div className="a2ui-block-state">界面加载中…</div>}>
           <A2uiSurfaceView code={code} complete={complete} onAction={handleAction} onStateChange={handleStateChange} />

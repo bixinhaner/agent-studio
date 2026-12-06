@@ -72,7 +72,8 @@ export const PORTAL_A2UI_COMPONENTS = {
       value: dynamicString("The headline value with its unit, such as \"98.6%\" or \"1.2 Gbps\"."),
       delta: dynamicString("Optional change or comparison, such as \"+12% 环比\"."),
       tone: choice(["positive", "negative", "neutral"], "Whether the delta is good, bad or neutral for the user (higher latency is negative).", "neutral"),
-      caption: dynamicString("Optional short context under the value.")
+      caption: dynamicString("Optional short context under the value."),
+      trend: dynamicValue("Optional array of 5–24 numbers, oldest first, drawn as a small trend line under the value. Only use real data.")
     },
     ["label", "value"]
   ),
