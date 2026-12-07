@@ -3038,6 +3038,9 @@
 :root[data-portal-theme="dark"] .workspace-search-dialog-icon {
   color: var(--portal-text-2);
 }
+:root[data-portal-theme="dark"] .workspace-search-dialog-text > .workspace-task-snippet {
+  color: var(--portal-text-2);
+}
 :root[data-portal-theme="dark"] .workspace-search-dialog-meta {
   color: var(--portal-text-3);
 }

@@ -707,6 +707,28 @@ body.portal-workbench-mode {
   font-weight: 400;
 }
 
+.workspace-search-dialog-empty[role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-search-dialog-spin {
+  animation: workspace-search-dialog-spin 0.9s linear infinite;
+}
+
+@keyframes workspace-search-dialog-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-search-dialog-spin {
+    animation: none;
+  }
+}
+
 .workspace-search-dialog-item {
   min-height: 40px;
   display: flex;
@@ -737,9 +759,33 @@ body.portal-workbench-mode {
   white-space: nowrap;
 }
 
+.workspace-search-dialog-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 0;
+}
+
+.workspace-search-dialog-text > .workspace-search-dialog-label {
+  flex: 0 0 auto;
+}
+
+.workspace-search-dialog-text > .workspace-task-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--portal-text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .workspace-search-dialog-meta {
-  max-width: 34%;
-  flex: 0 1 auto;
+  max-width: min(34%, 132px);
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -747,6 +793,16 @@ body.portal-workbench-mode {
   color: var(--portal-text-3);
   font-size: 12px;
   white-space: nowrap;
+}
+
+.workspace-search-dialog-meta > svg {
+  flex: 0 0 auto;
+}
+
+.workspace-search-dialog-meta-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .workspace-search-dialog-when {

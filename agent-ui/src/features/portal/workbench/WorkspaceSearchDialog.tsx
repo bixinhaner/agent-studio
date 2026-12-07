@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Modal } from "antd";
-import { Inbox, Folder, MessageSquare, Search, SquarePen } from "lucide-react";
+import { Inbox, Folder, LoaderCircle, MessageSquare, Search, SquarePen } from "lucide-react";
 
 import { usePortalI18n } from "../i18n";
 import { type ThreadOut } from "../portal-api-types";
+import { type PortalWorkspaceTask, type PortalWorkspaceTaskMatch } from "../workspace";
 import { selectRailTasks } from "../workspace-rail-tasks";
+import { WorkspaceSearchSnippet } from "./WorkspaceSearchSnippet";
 
 const RECENT_LIMIT = 8;
 const MATCH_LIMIT = 40;
+const CONTENT_SEARCH_DELAY_MS = 250;
+
+export type SearchDialogTask = { id: string; folder_id?: string | null };
 
 type DialogItem = {
   key: string;
@@ -15,6 +20,9 @@ type DialogItem = {
   label: string;
   meta?: string;
   folderIsUnfiled?: boolean;
+  when?: string;
+  match?: PortalWorkspaceTaskMatch;
+  group?: string;
   run(): void;
 };
 
@@ -28,8 +36,9 @@ function formatWhen(value: string, locale: string, now = new Date()): string {
 }
 
 /**
- * ⌘K task search, like ChatGPT's "Search chats": type to filter task titles,
- * arrow keys to pick, Enter to open. Files and folders go to the full search page.
+ * ⌘K task search, like ChatGPT's "Search chats": typing filters task titles at once and,
+ * after a short pause, asks the server for tasks whose conversation text matches.
+ * Arrow keys pick, Enter opens. Files and folders go to the full search page.
  */
 export function WorkspaceSearchDialog(props: {
   open: boolean;
@@ -38,7 +47,9 @@ export function WorkspaceSearchDialog(props: {
   folderName(folderId: string | null | undefined): string;
   readOnly?: boolean;
   onClose(): void;
-  onOpenTask(thread: ThreadOut): void;
+  onOpenTask(task: SearchDialogTask): void;
+  /** Server search over task titles and conversation text. */
+  searchTasks?(query: string): Promise<PortalWorkspaceTask[]>;
   onNewTask(): void;
   onSearchWorkspace(query: string): void;
 }) {
@@ -48,6 +59,33 @@ export function WorkspaceSearchDialog(props: {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const trimmed = query.trim();
+  const [content, setContent] = useState<{ query: string; tasks: PortalWorkspaceTask[]; failed: boolean } | null>(null);
+  const searchTasks = props.searchTasks;
+
+  useEffect(() => {
+    if (!props.open || !trimmed || !searchTasks) {
+      setContent(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      searchTasks(trimmed).then(
+        (tasks) => {
+          if (!cancelled) setContent({ query: trimmed, tasks, failed: false });
+        },
+        () => {
+          if (!cancelled) setContent({ query: trimmed, tasks: [], failed: true });
+        }
+      );
+    }, CONTENT_SEARCH_DELAY_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [props.open, searchTasks, trimmed]);
+
+  const contentReady = content?.query === trimmed ? content : null;
+  const contentLoading = Boolean(trimmed && searchTasks && !contentReady);
 
   useEffect(() => {
     if (!props.open) return;
@@ -70,27 +108,40 @@ export function WorkspaceSearchDialog(props: {
     if (!trimmed && !props.readOnly) {
       list.push({ key: "new", icon: <SquarePen size={16} />, label: t("workspace.newTask"), run: close(props.onNewTask) });
     }
-    for (const thread of tasks) {
-      const folderId = thread.folder_id || props.unfiledFolderId || "";
+    const matchById = new Map((contentReady?.tasks || []).map((task) => [task.id, task.match]));
+    const pushTask = (task: SearchDialogTask & { title?: string | null; updated_at?: string }, group: string, match?: PortalWorkspaceTaskMatch) => {
+      const folderId = task.folder_id || props.unfiledFolderId || "";
       list.push({
-        key: `task:${thread.id}`,
+        key: `task:${task.id}`,
         icon: <MessageSquare size={16} />,
-        label: thread.title?.trim() || t("sessions.newConversation"),
+        label: task.title?.trim() || t("sessions.newConversation"),
         meta: props.folderName(folderId),
         folderIsUnfiled: Boolean(props.unfiledFolderId) && folderId === props.unfiledFolderId,
-        run: close(() => props.onOpenTask(thread))
+        when: task.updated_at,
+        match,
+        group,
+        run: close(() => props.onOpenTask({ id: task.id, folder_id: task.folder_id }))
       });
+    };
+    const titleGroup = trimmed ? t("workspace.tasks") : t("workspace.recentTasks");
+    for (const thread of tasks) pushTask(thread, titleGroup, matchById.get(thread.id));
+    if (contentReady) {
+      const shown = new Set(tasks.map((thread) => thread.id));
+      for (const task of contentReady.tasks) {
+        if (!shown.has(task.id) && task.match) pushTask(task, t("workspace.searchDialogContentGroup"), task.match);
+      }
     }
     if (trimmed) {
       list.push({
         key: "workspace",
         icon: <Search size={16} />,
         label: t("workspace.searchDialogInWorkspace", { query: trimmed }),
+        group: t("workspace.searchDialogMoreGroup"),
         run: close(() => props.onSearchWorkspace(trimmed))
       });
     }
     return list;
-  }, [props, t, tasks, trimmed]);
+  }, [contentReady, props, t, tasks, trimmed]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -117,7 +168,14 @@ export function WorkspaceSearchDialog(props: {
   };
 
   const listId = "workspace-search-dialog-list";
-  const firstTaskIndex = !trimmed && !props.readOnly ? 1 : 0;
+  const taskCount = items.filter((item) => item.key.startsWith("task:")).length;
+  const statusText = contentLoading
+    ? t("workspace.searchDialogSearchingContent")
+    : contentReady?.failed
+      ? t("workspace.searchDialogContentFailed")
+      : trimmed && taskCount === 0
+        ? t("workspace.searchDialogNoMatch")
+        : "";
 
   return (
     <Modal
@@ -153,13 +211,14 @@ export function WorkspaceSearchDialog(props: {
       <div className="workspace-search-dialog-list" id={listId} role="listbox" ref={listRef}>
         {items.map((item, index) => (
           <div key={item.key} style={{ display: "contents" }}>
-            {index === firstTaskIndex && tasks.length > 0 ? (
-              <p className="workspace-search-dialog-group" role="presentation">
-                {trimmed ? t("workspace.tasks") : t("workspace.recentTasks")}
+            {item.key === "workspace" && statusText ? (
+              <p className="workspace-search-dialog-empty" role="status">
+                {contentLoading ? <LoaderCircle size={13} className="workspace-search-dialog-spin" aria-hidden="true" /> : null}
+                {statusText}
               </p>
             ) : null}
-            {item.key === "workspace" && tasks.length === 0 ? (
-              <p className="workspace-search-dialog-empty" role="presentation">{t("workspace.searchDialogNoMatch")}</p>
+            {item.group && item.group !== items[index - 1]?.group ? (
+              <p className="workspace-search-dialog-group" role="presentation">{item.group}</p>
             ) : null}
             <div
               id={`${listId}-${index}`}
@@ -172,17 +231,22 @@ export function WorkspaceSearchDialog(props: {
               onClick={item.run}
             >
               <span className="workspace-search-dialog-icon" aria-hidden="true">{item.icon}</span>
-              <span className="workspace-search-dialog-label">{item.label}</span>
+              {item.match ? (
+                <span className="workspace-search-dialog-text">
+                  <span className="workspace-search-dialog-label">{item.label}</span>
+                  <WorkspaceSearchSnippet match={item.match} query={trimmed} />
+                </span>
+              ) : (
+                <span className="workspace-search-dialog-label">{item.label}</span>
+              )}
               {item.meta ? (
                 <span className="workspace-search-dialog-meta">
                   {item.folderIsUnfiled ? <Inbox size={12} aria-hidden="true" /> : <Folder size={12} aria-hidden="true" />}
-                  {item.meta}
+                  <span className="workspace-search-dialog-meta-name">{item.meta}</span>
                 </span>
               ) : null}
               {item.key.startsWith("task:") ? (
-                <span className="workspace-search-dialog-when">
-                  {formatWhen(tasks.find((thread) => `task:${thread.id}` === item.key)?.updated_at || "", intlLocale)}
-                </span>
+                <span className="workspace-search-dialog-when">{formatWhen(item.when || "", intlLocale)}</span>
               ) : null}
             </div>
           </div>

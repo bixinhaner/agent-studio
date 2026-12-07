@@ -293,7 +293,7 @@ export function buildTaskSearchQuery(input: {
     ),
     hits AS (
       SELECT DISTINCT ON (m.thread_id)
-        m.thread_id, m.role::text AS role, p.text, strpos(lower(p.text), ${needle}) AS pos
+        m.thread_id, m.role::text AS role, p.text, strpos(lower(p.text), ${needle}::text) AS pos
       FROM scoped s
       JOIN messages m ON m.thread_id = s.id
       CROSS JOIN LATERAL (
@@ -303,7 +303,7 @@ export function buildTaskSearchQuery(input: {
         ) WITH ORDINALITY AS e(value, ord)
         WHERE e.value->>'type' = 'text'
       ) p
-      WHERE strpos(lower(p.text), ${needle}) > 0
+      WHERE strpos(lower(p.text), ${needle}::text) > 0
       ORDER BY m.thread_id, m.position, m.created_at, p.ord
     )
     SELECT
@@ -314,14 +314,14 @@ export function buildTaskSearchQuery(input: {
       s.created_at AS "createdAt",
       s.updated_at AS "updatedAt",
       h.role AS "matchRole",
-      substr(h.text, greatest(h.pos - ${SNIPPET_CHARS_BEFORE}, 1), ${needle.length + SNIPPET_CHARS_AFTER}) AS "matchText",
-      h.pos > ${SNIPPET_CHARS_BEFORE + 1} AS "matchClippedStart",
-      length(h.text) >= greatest(h.pos - ${SNIPPET_CHARS_BEFORE}, 1) + ${needle.length + SNIPPET_CHARS_AFTER} AS "matchClippedEnd"
+      substr(h.text, greatest(h.pos - ${SNIPPET_CHARS_BEFORE}::int, 1), ${needle.length + SNIPPET_CHARS_AFTER}::int) AS "matchText",
+      h.pos > ${SNIPPET_CHARS_BEFORE + 1}::int AS "matchClippedStart",
+      length(h.text) >= greatest(h.pos - ${SNIPPET_CHARS_BEFORE}::int, 1) + ${needle.length + SNIPPET_CHARS_AFTER}::int AS "matchClippedEnd"
     FROM scoped s
     LEFT JOIN hits h ON h.thread_id = s.id
-    WHERE strpos(lower(coalesce(s.title, '')), ${needle}) > 0 OR h.thread_id IS NOT NULL
+    WHERE strpos(lower(coalesce(s.title, '')), ${needle}::text) > 0 OR h.thread_id IS NOT NULL
     ORDER BY s.updated_at DESC
-    LIMIT ${SEARCH_RESULT_LIMIT}
+    LIMIT ${SEARCH_RESULT_LIMIT}::int
   `;
 }
 

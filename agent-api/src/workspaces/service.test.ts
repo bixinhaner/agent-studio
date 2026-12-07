@@ -663,6 +663,15 @@ describe("PortalWorkspaceService.search", () => {
 });
 
 describe("buildTaskSearchQuery", () => {
+  it("casts every numeric parameter, since Prisma binds JS numbers as bigint and substr() has no bigint overload", () => {
+    const query = buildTaskSearchQuery({ actor, workspaceId: "workspace-1", needle: "保险" });
+    const numeric = query.values.flatMap((value, index) => (typeof value === "number" ? [index + 1] : []));
+    expect(numeric.length).toBeGreaterThan(0);
+    for (const position of numeric) expect(query.text).toContain(`$${position}::int`);
+    const needles = query.values.flatMap((value, index) => (value === "保险" ? [index + 1] : []));
+    for (const position of needles) expect(query.text).toContain(`$${position}::text`);
+  });
+
   it("scopes matches to the actor's own non-trashed tasks in the workspace", () => {
     const query = buildTaskSearchQuery({ actor, workspaceId: "workspace-1", needle: "quote" });
     const sql = query.text.replace(/\s+/g, " ");

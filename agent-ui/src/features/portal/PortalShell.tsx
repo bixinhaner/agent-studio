@@ -424,6 +424,10 @@ export function PortalShell(props: {
   const { layoutState, setLayoutState, toggleRail } = useWorkbenchLayout(props.currentUser?.id);
   const isMobile = useIsNarrowScreen(768);
   const isCompactDesktop = useIsNarrowScreen(1279) && !isMobile;
+  const searchDialogTasks = useCallback(
+    async (query: string) => (await workspaceDataSource.search(query)).tasks,
+    [workspaceDataSource]
+  );
 
   useEffect(() => {
     if (!props.currentUser?.id) return;
@@ -5089,6 +5093,7 @@ export function PortalShell(props: {
               folderName={workspaceFolderLabel}
               readOnly={trainingReadOnly}
               onClose={() => setSearchDialogOpen(false)}
+              searchTasks={searchDialogTasks}
               onOpenTask={(thread) => {
                 void openWorkspaceTask({ id: thread.id, folder_id: thread.folder_id });
                 if (isMobile) setLayoutState((prev) => ({ ...prev, isSessionRailCollapsed: true }));
