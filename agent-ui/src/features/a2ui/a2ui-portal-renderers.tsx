@@ -29,7 +29,7 @@ import {
   type LucideIcon
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { A2UI_REMARK_PLUGINS, A2uiLink } from "./a2ui-link-context";
 import { createComponentImplementation, type ReactA2uiComponentProps } from "@a2ui/react";
 import type { ComponentApi } from "@a2ui/web_core/catalog";
 import { portalComponentApis } from "./a2ui-catalog";
@@ -95,8 +95,10 @@ const TONES = ["neutral", "info", "success", "warning", "danger", "brand"] as co
 type Tone = (typeof TONES)[number];
 
 const inlineMarkdownComponents = {
-  p: ({ children }: { children?: ReactNode }) => <>{children}</>
+  p: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  a: A2uiLink
 };
+const blockMarkdownComponents = { a: A2uiLink };
 
 /** Inline Markdown (bold, code, links) for short cells and labels. */
 function InlineMarkdown({ value }: { value: unknown }) {
@@ -105,7 +107,7 @@ function InlineMarkdown({ value }: { value: unknown }) {
   if (!/[*_`[~]/.test(source)) return <>{source}</>;
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={A2UI_REMARK_PLUGINS}
       allowedElements={["p", "strong", "em", "del", "code", "a", "br"]}
       unwrapDisallowed
       components={inlineMarkdownComponents}
@@ -120,7 +122,7 @@ function BlockMarkdown({ value }: { value: unknown }) {
   if (!source) return null;
   return (
     <div className="a2ui-markdown">
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{source}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={A2UI_REMARK_PLUGINS} components={blockMarkdownComponents}>{source}</ReactMarkdown>
     </div>
   );
 }

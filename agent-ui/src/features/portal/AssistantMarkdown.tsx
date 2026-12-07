@@ -101,6 +101,7 @@ export function AssistantMarkdownImage(props: {
   const activeThreadId = useContext(ActiveThreadIdContext);
   const messagePart = useMessagePartText();
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [failedSrc, setFailedSrc] = useState("");
 
   const previewPath = useMemo(() => {
     if (typeof src !== "string" || !src.trim()) return null;
@@ -133,7 +134,7 @@ export function AssistantMarkdownImage(props: {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [lightboxOpen]);
 
-  if (!resolvedSrc) {
+  if (!resolvedSrc || failedSrc === resolvedSrc) {
     return (
       <span className="assistant-inline-image-unresolved" title={typeof src === "string" ? src : undefined}>
         {t("thread.imageUnresolved")}
@@ -149,6 +150,7 @@ export function AssistantMarkdownImage(props: {
       alt={caption}
       title={imageTitle || undefined}
       loading="lazy"
+      onError={() => setFailedSrc(resolvedSrc)}
     />
   );
 
@@ -305,7 +307,7 @@ function useA2uiImageResolver() {
 function PortalA2uiBlock(props: { code: string; complete: boolean }) {
   const { draft, notice } = useComposerFollowUpDraft();
   const resolveImage = useA2uiImageResolver();
-  return <A2uiBlock code={props.code} complete={props.complete} mode="interactive" onFollowUp={draft} notice={notice} resolveImage={resolveImage} />;
+  return <A2uiBlock code={props.code} complete={props.complete} mode="interactive" onFollowUp={draft} notice={notice} resolveImage={resolveImage} renderLink={AssistantMarkdownLink} />;
 }
 
 function EmptyA2uiCodeHeader() {

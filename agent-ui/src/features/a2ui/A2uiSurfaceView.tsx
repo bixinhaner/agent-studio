@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { A2UI_REMARK_PLUGINS, A2uiLink } from "./a2ui-link-context";
 import { A2uiSurface, MarkdownComponentContext, type MarkdownComponentProps } from "@a2ui/react";
 import { MessageProcessor, type ActionPayload } from "@a2ui/web_core";
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
@@ -11,10 +11,12 @@ import { fixEscapedLineBreaks } from "./a2ui-text";
 
 export type A2uiActionHandler = (action: ActionPayload) => void;
 
+const SURFACE_MARKDOWN_COMPONENTS = { a: A2uiLink };
+
 function A2uiMarkdown({ markdown }: MarkdownComponentProps) {
   return (
     <span className="a2ui-markdown">
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{fixEscapedLineBreaks(markdown)}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={A2UI_REMARK_PLUGINS} components={SURFACE_MARKDOWN_COMPONENTS}>{fixEscapedLineBreaks(markdown)}</ReactMarkdown>
     </span>
   );
 }

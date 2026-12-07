@@ -11,11 +11,13 @@ import {
   type ReactNode,
   type TableHTMLAttributes
 } from "react";
+import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { isDynamicImportLoadError, reloadOnceForStaleDynamicImport } from "../../lib/stale-chunk-reload";
 
-export const MARKDOWN_REMARK_PLUGINS = [remarkGfm, remarkMath];
+// remark-cjk-friendly: `**标题：**正文` is bold too (CommonMark alone leaves the ** when CJK punctuation meets text).
+export const MARKDOWN_REMARK_PLUGINS = [remarkGfm, remarkCjkFriendly, remarkMath];
 export const MARKDOWN_REHYPE_PLUGINS = [rehypeKatex];
 export const PREVIEW_MARKDOWN_REHYPE_PLUGINS = [rehypeRaw, ...MARKDOWN_REHYPE_PLUGINS];
 

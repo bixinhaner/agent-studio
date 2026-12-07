@@ -1,6 +1,7 @@
-import { Component, Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Component, Suspense, lazy, useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import type { ActionPayload } from "@a2ui/web_core";
 import { A2uiImageResolverContext, type A2uiImageResolver } from "./a2ui-image-context";
+import { A2uiLinkContext, type A2uiLinkProps } from "./a2ui-link-context";
 import "./a2ui.css";
 
 const A2uiSurfaceView = lazy(() => import("./A2uiSurfaceView"));
@@ -67,8 +68,10 @@ export function A2uiBlock(props: {
   showErrorDetail?: boolean;
   /** Turns `Figure` paths into loadable URLs; figures show only their caption without it. */
   resolveImage?: A2uiImageResolver;
+  /** Link component of the surface's own Markdown, so card links open files and pages the same way. */
+  renderLink?: ComponentType<A2uiLinkProps>;
 }) {
-  const { code, complete, mode, onFollowUp, showErrorDetail, resolveImage } = props;
+  const { code, complete, mode, onFollowUp, showErrorDetail, resolveImage, renderLink } = props;
   const [error, setError] = useState("");
   const [localNotice, setLocalNotice] = useState("");
   const notice = props.notice || localNotice;
@@ -114,7 +117,9 @@ export function A2uiBlock(props: {
       <A2uiLoadBoundary fallback={failed}>
         <Suspense fallback={<div className="a2ui-block-state">界面加载中…</div>}>
           <A2uiImageResolverContext.Provider value={resolveImage ?? null}>
-            <A2uiSurfaceView code={code} complete={complete} onAction={handleAction} onStateChange={handleStateChange} />
+            <A2uiLinkContext.Provider value={renderLink ?? null}>
+              <A2uiSurfaceView code={code} complete={complete} onAction={handleAction} onStateChange={handleStateChange} />
+            </A2uiLinkContext.Provider>
           </A2uiImageResolverContext.Provider>
         </Suspense>
       </A2uiLoadBoundary>

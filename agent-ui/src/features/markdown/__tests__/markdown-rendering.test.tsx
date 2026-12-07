@@ -182,3 +182,14 @@ describe("markdown rendering", () => {
     expect(screen.getByText("Nova436Q")).toBeTruthy();
   });
 });
+
+describe("CJK emphasis", () => {
+  it("bolds text that ends in CJK punctuation and runs into more text", () => {
+    for (const source of ["**数据链路：**基站上报", "**型号（Band 3）**和", "注意**“默认配置”**不要改"]) {
+      const view = render(<ReactMarkdown remarkPlugins={MARKDOWN_REMARK_PLUGINS}>{source}</ReactMarkdown>);
+      expect(view.container.querySelector("strong")).not.toBeNull();
+      expect(view.container.textContent).not.toContain("**");
+      view.unmount();
+    }
+  });
+});

@@ -263,8 +263,12 @@ export function resolveAssistantMarkdownImagePreviewPath(input: {
     }
   }
 
-  if (!currentBaseDocumentPath || !sawMatchingImage) return null;
-  return resolveRelativePreviewPath(currentBaseDocumentPath, normalizedSrc);
+  if (currentBaseDocumentPath && sawMatchingImage) {
+    return resolveRelativePreviewPath(currentBaseDocumentPath, normalizedSrc);
+  }
+  // No knowledge-base document to resolve against: a file the assistant made in
+  // the conversation workspace (e.g. `qr.png`), as relative links already are.
+  return normalizePreviewFilePath(normalizedSrc);
 }
 
 export function isLikelyHttpUrl(value: string): boolean {

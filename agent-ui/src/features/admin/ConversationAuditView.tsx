@@ -53,6 +53,7 @@ import {
 import { expandAssistantControlDirectives, stripAssistantControlDirectives } from "../markdown/control-directives";
 import { A2uiBlock } from "../a2ui/A2uiBlock";
 import type { A2uiImageResolver } from "../a2ui/a2ui-image-context";
+import type { A2uiLinkProps } from "../a2ui/a2ui-link-context";
 import { expandA2uiBlocks, extractA2uiCodeFromPreChildren } from "../a2ui/a2ui-markdown";
 import { InlineVisualization, resolveInlineVisualizationFile } from "../inline-visualization/InlineVisualization";
 import { parseCodexFileCitationHref, projectCodexFileCitations } from "../markdown/file-citations";
@@ -1113,6 +1114,13 @@ export function ConversationAuditMarkdown(props: {
     (src) => resolveConversationAuditFileTarget(src, { threadId: props.threadId, workspace: props.workspace })?.contentUrl ?? null,
     [props.threadId, props.workspace]
   );
+  const CardLink = useMemo(
+    () =>
+      function CardLink(link: A2uiLinkProps) {
+        return <ConversationAuditMarkdownLink href={link.href} threadId={props.threadId} workspace={props.workspace}>{link.children}</ConversationAuditMarkdownLink>;
+      },
+    [props.threadId, props.workspace]
+  );
   return (
     <div className={props.className ? `conversation-audit-markdown ${props.className}` : "conversation-audit-markdown"}>
       <ReactMarkdown
@@ -1122,7 +1130,7 @@ export function ConversationAuditMarkdown(props: {
         components={{
           pre: ({ children, ...rest }) => {
             const a2ui = extractA2uiCodeFromPreChildren(children);
-            if (a2ui) return <A2uiBlock code={a2ui.code} complete={a2ui.complete} mode="readonly" showErrorDetail resolveImage={resolveCardMedia} />;
+            if (a2ui) return <A2uiBlock code={a2ui.code} complete={a2ui.complete} mode="readonly" showErrorDetail resolveImage={resolveCardMedia} renderLink={CardLink} />;
             const mermaidCode = extractMermaidCodeFromPreChildren(children);
             if (mermaidCode) return <MarkdownMermaidBlock code={mermaidCode} />;
             return <pre {...rest}>{children}</pre>;

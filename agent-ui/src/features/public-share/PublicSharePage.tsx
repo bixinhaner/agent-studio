@@ -227,7 +227,7 @@ export function PublicShareMarkdown(props: { text: string; token: string; classN
             ),
           pre: ({ className, children, ...rest }) => {
             const a2ui = extractA2uiCodeFromPreChildren(children);
-            if (a2ui) return <A2uiBlock code={a2ui.code} complete={a2ui.complete} mode="readonly" resolveImage={resolveCardMedia} />;
+            if (a2ui) return <A2uiBlock code={a2ui.code} complete={a2ui.complete} mode="readonly" resolveImage={resolveCardMedia} renderLink={PublicShareMarkdownLink} />;
             const mermaidCode = extractMermaidCodeFromPreChildren(children);
             if (mermaidCode) return <MarkdownMermaidBlock code={mermaidCode} />;
             return <pre className={className ? `aui-md-pre ${className}` : "aui-md-pre"} {...rest}>{children}</pre>;
