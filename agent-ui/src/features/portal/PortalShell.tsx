@@ -91,8 +91,9 @@ import {
   AGENT_OUTPUTS_WORKSPACE_VIEW,
   RECENT_WORKSPACE_VIEW,
   TRASH_WORKSPACE_VIEW,
-  WORKSPACE_RAIL_TASK_LIMIT
 } from "./workbench/WorkspaceRail";
+import { selectRailTasks } from "./workspace-rail-tasks";
+import { WorkspaceSearchDialog } from "./workbench/WorkspaceSearchDialog";
 import { expandWorkspaceFolderIds } from "./workspace-folder-state";
 import {
   startWorkspaceTaskInFolder,
@@ -126,8 +127,6 @@ import { useIsNarrowScreen } from "../../lib/use-is-narrow-screen";
 import { orderAssistantContentParts } from "./assistant-content-order";
 import { consolidateCodexFileChangeParts } from "./file-change-display";
 import {
-  selectVisibleWorkspaceThreads,
-  sortWorkspaceThreads
 } from "./workspace-thread-order";
 import {
   createPortalWorkspaceFolder,
@@ -292,6 +291,8 @@ import {
   SkillComposerContext,
   SkillDraftActionContext,
   ThreadCompletionNoticeContext,
+  ThreadFolderMoveContext,
+  type ThreadFolderMoveContextValue,
   ThreadHeaderActionsSlotContext,
   ThreadMutationReadOnlyContext,
   workspaceFilePreviewOptions
@@ -341,6 +342,8 @@ function portalInitialView(): "scheduled-tasks" | "team" | null {
   const view = new URLSearchParams(window.location.search).get("view");
   return view === "scheduled-tasks" || view === "team" ? view : null;
 }
+
+const EMPTY_SESSION_GROUP_LABELS: SessionGroupLabelContextValue = { groupHeaderByRemoteId: {} };
 
 export function PortalShell(props: {
   currentUser?: AuthUser;
@@ -454,6 +457,17 @@ export function PortalShell(props: {
       ? RECENT_WORKSPACE_VIEW
       : readPortalWorkspaceLocation(window.location.search).folderId
   );
+  const [searchDialogOpen, setSearchDialogOpen] = useState(false);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.shiftKey || event.altKey) return;
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      event.preventDefault();
+      setSearchDialogOpen((open) => !open);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [selectedWorkspaceFolderLabel, setSelectedWorkspaceFolderLabel] = useState("");
   const [selectedWorkspaceFolderPath, setSelectedWorkspaceFolderPath] = useState<PortalWorkspaceNode[]>([]);
   const [workspaceMainView, setWorkspaceMainView] = useState<"folder" | "task">(
@@ -1889,48 +1903,49 @@ export function PortalShell(props: {
       : selectedWorkspaceFolder?.system_key === "history_unfiled"
         ? t("workspace.historyTasks")
         : selectedWorkspaceFolder?.name || selectedWorkspaceFolderLabel || t("workspace.folder");
-  const selectedWorkspaceThreadIds = useMemo<RunningThreadIdsContextValue>(
-    () => activeRemoteThreadId ? { [activeRemoteThreadId]: true } : {},
-    [activeRemoteThreadId]
-  );
-  const selectedWorkspaceThreads = useMemo(() => {
-    const filteredThreads = workspaceThreads
-      .filter((thread) => thread.status === "regular")
-      .filter((thread) =>
-        selectedWorkspaceFolderId === RECENT_WORKSPACE_VIEW
-          ? true
-          : selectedWorkspaceFolderId === AGENT_OUTPUTS_WORKSPACE_VIEW
-            ? true
-          : selectedWorkspaceFolderId === TRASH_WORKSPACE_VIEW
-            ? false
-            : thread.folder_id === selectedWorkspaceFolderId
-      );
-    return sortWorkspaceThreads(
-      filteredThreads,
-      runningThreadIds,
-      completionNoticeThreadIds
-    );
-  }, [completionNoticeThreadIds, runningThreadIds, selectedWorkspaceFolderId, selectedWorkspaceThreadIds, workspaceThreads]);
-  const visibleWorkspaceThreads = useMemo(
-    () => selectVisibleWorkspaceThreads(
-      selectedWorkspaceThreads,
-      runningThreadIds,
-      completionNoticeThreadIds,
-      WORKSPACE_RAIL_TASK_LIMIT,
-      selectedWorkspaceThreadIds
-    ),
-    [completionNoticeThreadIds, runningThreadIds, selectedWorkspaceThreadIds, selectedWorkspaceThreads]
-  );
-  const visibleWorkspaceThreadIds = useMemo(
-    () => new Set(visibleWorkspaceThreads.map((thread) => thread.id)),
-    [visibleWorkspaceThreads]
-  );
-  const orderedWorkspaceThreadIds = useMemo(
-    () => selectedWorkspaceThreads
-      .filter((thread) => visibleWorkspaceThreadIds.has(thread.id))
-      .flatMap((thread) => [thread.id, thread.external_id].filter((value): value is string => Boolean(value))),
-    [selectedWorkspaceThreads, visibleWorkspaceThreadIds]
-  );
+  // Each folder lists its own tasks, newest first; tasks without a folder are unfiled.
+  const railTasksByFolder = useMemo(() => {
+    const unfiledFolderId = portalWorkspace?.history_folder_id || "";
+    const byFolder = new Map<string, ThreadOut[]>();
+    for (const thread of selectRailTasks(workspaceThreads, { untitledLabel: "" })) {
+      const folderId = thread.folder_id || unfiledFolderId;
+      if (!folderId) continue;
+      const list = byFolder.get(folderId);
+      if (list) list.push(thread);
+      else byFolder.set(folderId, [thread]);
+    }
+    return byFolder;
+  }, [portalWorkspace?.history_folder_id, workspaceThreads]);
+  const workspaceFolderLabel = useCallback((folderId: string | null | undefined) => {
+    const id = folderId || portalWorkspace?.history_folder_id || "";
+    const folder = workspaceRootNodes.find((node) => node.id === id);
+    if (!folder) return id && id === portalWorkspace?.history_folder_id ? t("workspace.historyTasks") : "";
+    return folder.system_key === "history_unfiled" ? t("workspace.historyTasks") : folder.name;
+  }, [portalWorkspace?.history_folder_id, t, workspaceRootNodes]);
+  const threadFolderMove = useMemo<ThreadFolderMoveContextValue | null>(() => {
+    if (trainingReadOnly) return null;
+    const folders = workspaceRootNodes
+      .filter((node) => node.kind === "folder")
+      .map((node) => ({ id: node.id, name: node.system_key === "history_unfiled" ? t("workspace.historyTasks") : node.name }));
+    return {
+      folders,
+      folderIdOf: (threadId) => {
+        const thread = workspaceThreads.find((item) => item.id === threadId || item.external_id === threadId);
+        return thread ? thread.folder_id || portalWorkspace?.history_folder_id || null : null;
+      },
+      move: async (threadId, folderId) => {
+        const thread = workspaceThreads.find((item) => item.id === threadId || item.external_id === threadId);
+        const remoteId = thread?.id || threadId;
+        await api(`/api/portal/workspace/tasks/${encodeURIComponent(remoteId)}`, {
+          method: "PATCH",
+          json: { folder_id: folderId }
+        });
+        setWorkspaceThreads((current) => current.map((item) => item.id === remoteId ? { ...item, folder_id: folderId } : item));
+        if (remoteId === activeRemoteThreadIdRef.current) setSelectedWorkspaceFolderId(folderId);
+        setWorkspaceRefreshToken((value) => value + 1);
+      }
+    };
+  }, [portalWorkspace?.history_folder_id, t, trainingReadOnly, workspaceRootNodes, workspaceThreads]);
   const directRunningWorkspaceFolderIds = useMemo(() => {
     const folderIds = new Set<string>();
     const historyFolderId = portalWorkspace?.history_folder_id?.trim() || "";
@@ -4286,9 +4301,17 @@ export function PortalShell(props: {
     onOpenThread: (threadId) => void openWorkspaceTask({ id: threadId })
   });
 
-  const startWorkspaceTask = useCallback(async () => {
+  /** Starts a task in `targetFolderId`, or in the folder that is open. */
+  const startWorkspaceTask = useCallback(async (targetFolderId?: string) => {
     if (!confirmLeavingPendingAttachments()) return false;
     navigationViewRef.current = "task";
+    if (targetFolderId && targetFolderId !== selectedWorkspaceFolderIdRef.current) {
+      // The first send reads the folder from this ref (see initialize).
+      selectedWorkspaceFolderIdRef.current = targetFolderId;
+      setSelectedWorkspaceFolderId(targetFolderId);
+      setSelectedWorkspaceFolderPath([]);
+    }
+    setSessionSearchValue("");
     const folderId = selectedWorkspaceFolderIdRef.current;
     setWorkspaceErrorText("");
     return startWorkspaceTaskInFolder(folderId, {
@@ -4737,33 +4760,37 @@ export function PortalShell(props: {
     <p className="session-rail-user-fallback">{currentUserName}</p>
   );
 
-  const workspaceTaskList = (
-    <SessionSearchContext.Provider value={sessionSearchValue}>
-      <SessionGroupLabelContext.Provider value={{ groupHeaderByRemoteId: {} }}>
-        <RunningThreadIdsContext.Provider value={runningThreadIds}>
-          <ThreadCompletionNoticeContext.Provider value={threadCompletionNoticeContext}>
-            <ActiveThreadIdContext.Provider value={activeRemoteThreadId}>
-              <StableThreadListItems
-                visibleRemoteIds={visibleWorkspaceThreadIds}
-                orderedRemoteIds={orderedWorkspaceThreadIds}
-                onSelectThread={(threadId, switchToThread) => {
-                  if (!confirmLeavingPendingAttachments(threadId)) return;
-                  setWorkspaceMainView("task");
-                  setSelectedWorkspaceFile(null);
-                  const thread = workspaceThreads.find((item) => item.id === threadId || item.external_id === threadId);
-                  if (thread?.folder_id) setSelectedWorkspaceFolderId(thread.folder_id);
-                  void switchToExistingThread(threadId, { switchToThread, errorFallback: "Failed to open task" });
-                }}
-                readOnly={trainingReadOnly}
-              />
-            </ActiveThreadIdContext.Provider>
-          </ThreadCompletionNoticeContext.Provider>
-        </RunningThreadIdsContext.Provider>
-      </SessionGroupLabelContext.Provider>
-    </SessionSearchContext.Provider>
-  );
+  const selectRailThread = useCallback((threadId: string, switchToThread: () => Promise<void>) => {
+    if (!confirmLeavingPendingAttachments(threadId)) return;
+    setWorkspaceMainView("task");
+    setSelectedWorkspaceFile(null);
+    setSessionSearchValue("");
+    const thread = workspaceThreads.find((item) => item.id === threadId || item.external_id === threadId);
+    setSelectedWorkspaceFolderId(thread?.folder_id || portalWorkspace?.history_folder_id || selectedWorkspaceFolderIdRef.current);
+    void switchToExistingThread(threadId, { switchToThread, errorFallback: "Failed to open task" });
+  }, [confirmLeavingPendingAttachments, portalWorkspace?.history_folder_id, switchToExistingThread, workspaceThreads]);
+  const renderRailFolderTasks = (folderId: string, limit: number) => {
+    const tasks = (railTasksByFolder.get(folderId) || []).slice(0, limit);
+    // A task that is open stays visible even when it is older than the first few.
+    const activeTask = (railTasksByFolder.get(folderId) || []).find((thread) => thread.id === activeRemoteThreadId);
+    if (activeTask && !tasks.includes(activeTask)) tasks.push(activeTask);
+    return (
+      <StableThreadListItems
+        visibleRemoteIds={new Set(tasks.map((thread) => thread.id))}
+        orderedRemoteIds={tasks.flatMap((thread) => [thread.id, thread.external_id].filter((value): value is string => Boolean(value)))}
+        onSelectThread={selectRailThread}
+        readOnly={trainingReadOnly}
+      />
+    );
+  };
 
   const workspaceRail = (
+    <SessionSearchContext.Provider value="">
+    <SessionGroupLabelContext.Provider value={EMPTY_SESSION_GROUP_LABELS}>
+    <ThreadFolderMoveContext.Provider value={threadFolderMove}>
+    <RunningThreadIdsContext.Provider value={runningThreadIds}>
+    <ThreadCompletionNoticeContext.Provider value={threadCompletionNoticeContext}>
+    <ActiveThreadIdContext.Provider value={activeRemoteThreadId}>
     <WorkspaceRail
       dataSource={workspaceDataSource}
       readOnly={trainingReadOnly}
@@ -4771,43 +4798,21 @@ export function PortalShell(props: {
       workspace={portalWorkspace}
       rootNodes={workspaceRootNodes}
       selectedFolderPath={selectedWorkspaceFolderPath}
-      selectedFolderId={selectedWorkspaceFolderId}
-      searchValue={sessionSearchValue}
+      selectedFolderId={sessionSearchValue.trim() && workspaceMainView === "folder" ? "" : selectedWorkspaceFolderId}
+      taskOpen={workspaceMainView === "task"}
       runningFolderIds={runningWorkspaceFolderIds}
       unreadFolderIds={unreadWorkspaceFolderIds}
       loading={workspaceLoading}
       errorText={workspaceErrorText}
-      taskList={workspaceTaskList}
-      taskCount={selectedWorkspaceThreads.length}
+      taskCountOf={(folderId) => railTasksByFolder.get(folderId)?.length ?? 0}
+      renderFolderTasks={renderRailFolderTasks}
+      bottomSection={<AutomationRailSection />}
       footer={workspaceRailFooter}
-      sections={<AutomationRailSection />}
       refreshKey={workspaceRefreshToken}
-      onSearchChange={(value) => {
-        setSessionSearchValue(value);
-        writePortalWorkspaceLocation({
-          folderId: selectedWorkspaceFolderId,
-          query: value,
-          fileId: undefined,
-          threadId: undefined
-        });
-        if (value.trim()) {
-          setWorkspaceMainView("folder");
-          setSelectedWorkspaceFile(null);
-          setRequestedPreviewPath("");
-        }
-      }}
       onSelectFolder={selectWorkspaceFolder}
       onCreateFolder={() => setCreateRootFolderOpen(true)}
-      onNewTask={() => void startWorkspaceTask()}
-      onViewAllTasks={() => {
-        setWorkspaceMainView("folder");
-        setSelectedWorkspaceFile(null);
-        setRequestedPreviewPath("");
-        writePortalWorkspaceLocation({ folderId: selectedWorkspaceFolderId }, "push");
-        if (isMobile) {
-          setLayoutState((prev) => ({ ...prev, isSessionRailCollapsed: true }));
-        }
-      }}
+      onNewTask={(folderId) => void startWorkspaceTask(folderId || portalWorkspace?.history_folder_id || RECENT_WORKSPACE_VIEW)}
+      onOpenSearch={() => setSearchDialogOpen(true)}
       onFolderChanged={(action, folder) => {
         if (action === "trash" && selectedWorkspaceFolderPath.some((item) => item.id === folder.id)) {
           setSelectedWorkspaceFolderId(RECENT_WORKSPACE_VIEW);
@@ -4818,6 +4823,12 @@ export function PortalShell(props: {
         setWorkspaceRefreshToken((value) => value + 1);
       }}
     />
+    </ActiveThreadIdContext.Provider>
+    </ThreadCompletionNoticeContext.Provider>
+    </RunningThreadIdsContext.Provider>
+    </ThreadFolderMoveContext.Provider>
+    </SessionGroupLabelContext.Provider>
+    </SessionSearchContext.Provider>
   );
 
   const workspaceCenterContent =
@@ -5071,6 +5082,27 @@ export function PortalShell(props: {
               )}
             </div>
 
+            <WorkspaceSearchDialog
+              open={searchDialogOpen}
+              threads={workspaceThreads}
+              unfiledFolderId={portalWorkspace?.history_folder_id || undefined}
+              folderName={workspaceFolderLabel}
+              readOnly={trainingReadOnly}
+              onClose={() => setSearchDialogOpen(false)}
+              onOpenTask={(thread) => {
+                void openWorkspaceTask({ id: thread.id, folder_id: thread.folder_id });
+                if (isMobile) setLayoutState((prev) => ({ ...prev, isSessionRailCollapsed: true }));
+              }}
+              onNewTask={() => void startWorkspaceTask(portalWorkspace?.history_folder_id || RECENT_WORKSPACE_VIEW)}
+              onSearchWorkspace={(query) => {
+                setSessionSearchValue(query);
+                setWorkspaceMainView("folder");
+                setSelectedWorkspaceFile(null);
+                setRequestedPreviewPath("");
+                writePortalWorkspaceLocation({ folderId: selectedWorkspaceFolderId, query }, "push");
+                if (isMobile) setLayoutState((prev) => ({ ...prev, isSessionRailCollapsed: true }));
+              }}
+            />
             {!trainingReadOnly ? (
               <CreateWorkspaceFolderModal
                 open={createRootFolderOpen}

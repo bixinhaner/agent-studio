@@ -78,9 +78,8 @@ html {
 
 @supports (animation-timeline: scroll()) {
   .scroll-fade-y,
-  .workspace-folder-nav,
   .session-rail-list,
-  .workspace-task-list,
+  .workspace-rail-scroll,
   .workspace-task-file-list,
   .portal-queue-list,
   .portal-skill-member-list,

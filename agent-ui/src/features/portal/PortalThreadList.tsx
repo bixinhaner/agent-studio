@@ -10,18 +10,18 @@ import {
   useState
 } from "react";
 import { ThreadListItemPrimitive, useAui } from "@assistant-ui/react";
-import { CheckIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CheckIcon, FolderInputIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon, XIcon } from "lucide-react";
 import { AuiProvider, Derived, useAuiState } from "@assistant-ui/store";
 import { Dropdown } from "antd";
 import { usePortalI18n } from "./i18n";
 import { normalizeThreadIdentityKeys } from "./running-thread-map";
 import { resolveThreadGroupHeader } from "./thread-group-labels";
 import {
-  MobileWorkbenchContext,
   RunningThreadIdsContext,
   SessionGroupLabelContext,
   SessionSearchContext,
-  ThreadCompletionNoticeContext
+  ThreadCompletionNoticeContext,
+  ThreadFolderMoveContext
 } from "./portal-contexts";
 
 export type SelectThreadHandler = (threadId: string, switchToThread: () => Promise<void>) => void;
@@ -32,7 +32,7 @@ export const AgentThreadListItem: FC<{ onSelectThread?: SelectThreadHandler; rea
 }) => {
   const aui = useAui();
   const { locale, t } = usePortalI18n();
-  const isMobileWorkbench = useContext(MobileWorkbenchContext);
+  const folderMove = useContext(ThreadFolderMoveContext);
   const runningThreadIds = useContext(RunningThreadIdsContext);
   const { completedThreadIds, clearCompletedThreadNotice } = useContext(ThreadCompletionNoticeContext);
   const threadItemId = useAuiState((s) => s.threadListItem.id);
@@ -67,6 +67,8 @@ export const AgentThreadListItem: FC<{ onSelectThread?: SelectThreadHandler; rea
             : rawGroupLabel
     : rawGroupLabel;
   const threadTitleForFilter = threadTitle.trim() || t("sessions.newConversation");
+  const currentFolderId = folderMove?.folderIdOf(remoteId || externalId || localId) ?? null;
+  const moveTargets = folderMove ? folderMove.folders.filter((folder) => folder.id !== currentFolderId) : [];
 
   useEffect(() => {
     if (!isThreadActive || identityKeys.length === 0) return;
@@ -228,20 +230,35 @@ export const AgentThreadListItem: FC<{ onSelectThread?: SelectThreadHandler; rea
                 <XIcon size={14} />
               </button>
             </>
-          ) : isMobileWorkbench ? (
+          ) : (
             <Dropdown
               trigger={["click"]}
               placement="bottomRight"
               menu={{
                 items: [
-                  { key: "rename", label: t("sessions.rename") },
-                  { key: "delete", label: t("sessions.delete"), danger: true }
+                  { key: "rename", icon: <PencilIcon size={14} />, label: t("sessions.rename") },
+                  ...(moveTargets.length > 0
+                    ? [{
+                        key: "move",
+                        icon: <FolderInputIcon size={14} />,
+                        label: t("sessions.moveToFolder"),
+                        children: moveTargets.map((folder) => ({ key: `move:${folder.id}`, label: folder.name }))
+                      }]
+                    : []),
+                  { type: "divider" as const },
+                  { key: "delete", icon: <Trash2Icon size={14} />, label: t("sessions.delete"), danger: true }
                 ],
                 onClick: ({ key, domEvent }) => {
                   domEvent.preventDefault();
                   domEvent.stopPropagation();
                   if (key === "rename") {
                     openRename();
+                    return;
+                  }
+                  if (key.startsWith("move:")) {
+                    void folderMove?.move(remoteId || externalId || localId, key.slice(5)).catch((error) => {
+                      window.alert(error instanceof Error ? error.message : t("sessions.moveFailed"));
+                    });
                     return;
                   }
                   void deleteCurrentThread();
@@ -252,7 +269,7 @@ export const AgentThreadListItem: FC<{ onSelectThread?: SelectThreadHandler; rea
                 type="button"
                 className="thread-item-action-btn thread-item-more-btn"
                 title={t("sessions.more")}
-                aria-label={t("sessions.more")}
+                aria-label={t("sessions.moreFor", { name: threadTitleForFilter })}
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -261,33 +278,6 @@ export const AgentThreadListItem: FC<{ onSelectThread?: SelectThreadHandler; rea
                 <MoreHorizontalIcon size={16} />
               </button>
             </Dropdown>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="thread-item-action-btn"
-                title={t("sessions.rename")}
-                aria-label={t("sessions.rename")}
-                onClick={beginRename}
-              >
-                <PencilIcon size={14} />
-              </button>
-              <ThreadListItemPrimitive.Delete
-                className="thread-item-action-btn thread-item-delete-btn"
-                title={t("sessions.delete")}
-                aria-label={t("sessions.delete")}
-                disabled={isRenaming}
-                onClick={(e) => {
-                  const confirmed = window.confirm(t("sessions.deleteConfirm"));
-                  if (!confirmed) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                  }
-                }}
-              >
-                <Trash2Icon size={14} />
-              </ThreadListItemPrimitive.Delete>
-            </>
           )}
         </div> : null}
       </ThreadListItemPrimitive.Root>

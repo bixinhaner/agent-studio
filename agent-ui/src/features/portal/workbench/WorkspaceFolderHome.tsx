@@ -347,6 +347,16 @@ export function WorkspaceFolderHome(props: {
     () => nodes.find((node) => node.kind === "file" && node.created_by_type === "agent"),
     [nodes]
   );
+  // Lists that mix folders (全部任务, search) say which folder each task is in.
+  const showTaskFolder = recentView || searchView;
+  const taskFolderNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const folder of props.rootFolders || []) {
+      if (folder.kind !== "folder") continue;
+      names.set(folder.id, folder.system_key === "history_unfiled" ? t("workspace.historyTasks") : folder.name);
+    }
+    return names;
+  }, [props.rootFolders, t]);
   const moveTargets = useMemo(
     () => (props.rootFolders || []).filter((folder) => folder.kind === "folder" && !folder.system_key),
     [props.rootFolders]
@@ -731,10 +741,18 @@ export function WorkspaceFolderHome(props: {
                             {trashView && task.delete_at ? ` · ${t("workspace.trashDeleteAt", { date: formatLocalDate(task.delete_at, locale) })}` : ""}
                           </small>
                         </span>
-                        <span className="workspace-task-file-count" data-empty={task.file_count > 0 ? undefined : "true"}>
-                          {task.file_count > 0
-                            ? t("workspace.filesCount", { count: task.file_count })
-                          : t("workspace.pureConversation")}
+                        <span className="workspace-task-badges">
+                          {showTaskFolder && taskFolderNames.get(task.folder_id || "") ? (
+                            <span className="workspace-task-folder-badge">
+                              <Folder size={12} aria-hidden="true" />
+                              {taskFolderNames.get(task.folder_id || "")}
+                            </span>
+                          ) : null}
+                          {task.file_count > 0 ? (
+                            <span className="workspace-task-file-count">
+                              {t("workspace.filesCount", { count: task.file_count })}
+                            </span>
+                          ) : null}
                         </span>
                       </button>
                       {!props.readOnly ? <div className="workspace-task-actions">

@@ -179,3 +179,11 @@ export type PortalChatRecoveryState = {
 };
 
 export const PortalChatRecoveryContext = createContext<PortalChatRecoveryState>({ active: false });
+
+export type ThreadFolderMoveContextValue = {
+  folders: ReadonlyArray<{ id: string; name: string }>;
+  folderIdOf(threadId: string): string | null;
+  move(threadId: string, folderId: string): Promise<void>;
+};
+/** Lets a task row offer 移动到文件夹 where the shell knows the folders. */
+export const ThreadFolderMoveContext = createContext<ThreadFolderMoveContextValue | null>(null);

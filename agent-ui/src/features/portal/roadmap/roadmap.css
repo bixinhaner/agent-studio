@@ -322,15 +322,11 @@
 .roadmap-notify-actions { display: inline-flex; gap: 8px; }
 
 /* ---- workspace rail: automation, more menu, trash indicator ---- */
-.workspace-rail-more.ant-btn { width: 28px; height: 28px; color: #71717a; border-radius: 7px; }
-.workspace-rail-more.ant-btn:hover, .workspace-rail-more.is-active.ant-btn { color: var(--workbench-accent, var(--roadmap-accent)); background: var(--workbench-sidebar-active-bg, var(--roadmap-accent-soft)); }
-.workspace-automation-nav { flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px; padding: 6px 12px 10px; border-top: 1px solid var(--workbench-border, #f0f0f0); }
-.workspace-automation-item.workspace-nav-item { grid-template-columns: 20px minmax(0, 1fr) auto; }
+.workspace-rail-more.ant-btn { width: 28px; height: 28px; color: var(--portal-text-2); border-radius: 7px; }
+.workspace-rail-more.ant-btn:hover, .workspace-rail-more.is-active.ant-btn { color: var(--portal-text-1); background: var(--portal-surface-3); }
 .workspace-automation-status { display: inline-flex; align-items: center; gap: 5px; color: var(--roadmap-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .workspace-automation-status.is-failing { color: #b42318; }
 .workspace-automation-status i { width: 6px; height: 6px; border-radius: 999px; background: #d92d20; }
-.workspace-rail-trash-indicator { flex: 0 0 auto; padding: 0 12px 8px; }
-.workspace-rail-trash-indicator .workspace-nav-item { grid-template-columns: 20px minmax(0, 1fr); background: var(--workbench-sidebar-active-bg, var(--roadmap-accent-soft)); }
 
 /* ---- account card + menu ---- */
 .account-card {

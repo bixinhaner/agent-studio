@@ -48,20 +48,15 @@ export function AutomationRailSection() {
         : "";
 
   return (
-    <nav className="workspace-automation-nav" aria-label={t("rail.automation")}>
-      <div className="workspace-nav-section-label">
-        <span>{t("rail.automation")}</span>
-      </div>
-      <button type="button" className="workspace-nav-item workspace-automation-item" onClick={() => roadmap.openScheduledTasks()}>
-        <CalendarClock size={17} aria-hidden="true" />
-        <span>{t("menu.scheduledTasks")}</span>
-        {status ? (
-          <small className={summary?.failing ? "workspace-automation-status is-failing" : "workspace-automation-status"}>
-            {summary?.failing ? <i aria-hidden="true" /> : null}
-            {status}
-          </small>
-        ) : null}
-      </button>
-    </nav>
+    <button type="button" className="workspace-rail-row workspace-rail-row-main" onClick={() => roadmap.openScheduledTasks()}>
+      <span className="workspace-rail-row-icon" aria-hidden="true"><CalendarClock size={16} /></span>
+      <span className="workspace-rail-row-label">{t("menu.scheduledTasks")}</span>
+      {status ? (
+        <small className={summary?.failing ? "workspace-automation-status is-failing" : "workspace-automation-status"}>
+          {summary?.failing ? <i aria-hidden="true" /> : null}
+          {status}
+        </small>
+      ) : null}
+    </button>
   );
 }
