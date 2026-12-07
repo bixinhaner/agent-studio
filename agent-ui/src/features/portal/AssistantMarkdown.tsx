@@ -11,7 +11,8 @@ import {
 } from "../markdown/markdown-rendering";
 import { InlineVisualization, resolveInlineVisualizationFile } from "../inline-visualization/InlineVisualization";
 import { type InlineVisualizationFollowUp } from "../inline-visualization/InlineVisualizationFrame";
-import { A2uiBlock } from "../a2ui/A2uiBlock";
+import { A2uiBlock, type A2uiInteraction } from "../a2ui/A2uiBlock";
+import { trackLiveCardsEvent } from "../../lib/live-cards-telemetry";
 import { A2UI_FENCE_LANGUAGE, A2UI_PENDING_FENCE_LANGUAGE } from "../a2ui/a2ui-markdown";
 import { codexFileCitationPreviewPath, parseCodexFileCitationHref } from "../markdown/file-citations";
 import { usePortalI18n } from "./i18n";
@@ -307,7 +308,23 @@ function useA2uiImageResolver() {
 function PortalA2uiBlock(props: { code: string; complete: boolean }) {
   const { draft, notice } = useComposerFollowUpDraft();
   const resolveImage = useA2uiImageResolver();
-  return <A2uiBlock code={props.code} complete={props.complete} mode="interactive" onFollowUp={draft} notice={notice} resolveImage={resolveImage} renderLink={AssistantMarkdownLink} />;
+  const activeThreadId = useContext(ActiveThreadIdContext);
+  const onInteraction = useCallback(
+    (interaction: A2uiInteraction) => trackLiveCardsEvent({ ...interaction, thread_id: activeThreadId || null }),
+    [activeThreadId]
+  );
+  return (
+    <A2uiBlock
+      code={props.code}
+      complete={props.complete}
+      mode="interactive"
+      onFollowUp={draft}
+      notice={notice}
+      resolveImage={resolveImage}
+      renderLink={AssistantMarkdownLink}
+      onInteraction={onInteraction}
+    />
+  );
 }
 
 function EmptyA2uiCodeHeader() {

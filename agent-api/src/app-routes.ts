@@ -34,6 +34,7 @@ export function registerCommonApiRoutes(
     actionConnectorProvisionRouter?: Router;
     actionConnectorRuntimeRouter?: Router;
     clientErrorReportRouter?: Router;
+    liveCardsEventRouter?: Router;
     sendFailureRouter?: Router;
     portalPresenceRouter?: Router;
   }
@@ -87,6 +88,7 @@ export function registerCommonApiRoutes(
   app.use("/api/action-connectors", options.actionConnectorRuntimeRouter ?? Router());
   // Outside /api/portal so Caddy routes it to the admin process instead of the chat slots.
   app.use("/api/client-errors", requireCurrentUser, options.clientErrorReportRouter ?? Router());
+  app.use("/api/live-cards/events", requireCurrentUser, options.liveCardsEventRouter ?? Router());
   app.use("/api/send-failures", requireCurrentUser, options.sendFailureRouter ?? Router());
   app.use("/api/portal-presence", requireCurrentUser, options.portalPresenceRouter ?? Router());
   app.use(

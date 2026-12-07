@@ -6,6 +6,8 @@ import { MessageProcessor, type ActionPayload } from "@a2ui/web_core";
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
 import { derivePortalCatalog } from "./a2ui-catalog";
 import { compileA2uiBlock } from "./a2ui-compiler";
+import { useA2uiChrome } from "./a2ui-chrome";
+import { a2uiFallbackText } from "./a2ui-fallback";
 import { portalComponentImplementations } from "./a2ui-portal-renderers";
 import { fixEscapedLineBreaks } from "./a2ui-text";
 
@@ -67,7 +69,7 @@ export default function A2uiSurfaceView(props: {
       if (errors.length > 0 && processor.model.surfacesMap.size === 0) {
         const first = errors[0] as { error?: { message?: string } };
         return complete
-          ? { status: "error", error: first.error?.message ?? "A2UI 界面无法显示" }
+          ? { status: "error", error: first.error?.message ?? "A2UI" }
           : lastReady.current ?? { status: "pending" };
       }
       return { status: "ready", processor };
@@ -99,8 +101,18 @@ export default function A2uiSurfaceView(props: {
     );
   }, [state, onStateChange]);
 
-  if (state.status === "pending") return <div className="a2ui-block-state">界面生成中…</div>;
-  if (state.status === "error") return null;
+  const chrome = useA2uiChrome();
+  const fallback = useMemo(() => (state.status === "error" ? a2uiFallbackText(code) : ""), [code, state.status]);
+
+  if (state.status === "pending") return <div className="a2ui-block-state">{chrome.generating}</div>;
+  // A card that does not render still shows what it says.
+  if (state.status === "error") {
+    return fallback ? (
+      <div className="a2ui-block-fallback">
+        <ReactMarkdown remarkPlugins={A2UI_REMARK_PLUGINS} components={SURFACE_MARKDOWN_COMPONENTS}>{fallback}</ReactMarkdown>
+      </div>
+    ) : null;
+  }
 
   const surfaces = [...state.processor.model.surfacesMap.values()];
   return (

@@ -12,6 +12,7 @@ import { createOrgTeamService } from "./org-team/service.js";
 import { createPrismaOrgTeamStore } from "./org-team/store.js";
 import { createOrgJoinRequestPublicRouter, createOrgTeamAdminRouter, createOrgTeamPortalRouter } from "./org-team/router.js";
 import { createClientErrorReportRouter } from "./operations/client-error-report-router.js";
+import { createLiveCardsEventRouter } from "./operations/live-cards-event-router.js";
 import {
   createPortalSendFailureRecorder,
   createPortalSendFailureRouter,
@@ -12396,6 +12397,7 @@ registerCommonApiRoutes(app, {
   skillCatalogAdminRouter: createSkillCatalogAdminRouter(skillCatalog),
   dwsRouter: dwsIntegrationRouter,
   clientErrorReportRouter: createClientErrorReportRouter(),
+  liveCardsEventRouter: createLiveCardsEventRouter(),
   portalPresenceRouter: createPortalPresenceRouter({ getDb: () => db as never, logger: console }),
   sendFailureRouter: createPortalSendFailureRouter({
     record: recordPortalSendFailure,

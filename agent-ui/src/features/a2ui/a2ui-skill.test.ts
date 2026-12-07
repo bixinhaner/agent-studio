@@ -8,6 +8,7 @@ import { a2uiCompileCatalog, a2uiMissingBasicComponents } from "./a2ui-catalog";
 import { compileA2uiBlock } from "./a2ui-compiler";
 import { buildA2uiGalleryMarkdown } from "./a2ui-gallery";
 import { splitA2uiBlocks } from "./a2ui-markdown";
+import { PORTAL_A2UI_COMPONENT_NAMES } from "./a2ui-portal-components";
 import { A2UI_SKILL_EXAMPLES, A2UI_SKILL_TECHNIQUES, buildA2uiContractMarkdown, buildA2uiPatternsMarkdown, buildA2uiSkillMarkdown, buildA2uiTechniquesMarkdown } from "./a2ui-skill";
 
 const uiRoot = path.resolve(__dirname, "..", "..", "..");
@@ -47,11 +48,19 @@ describe("runtime-skills/a2ui", () => {
     expect(ref("a2ui-contract.md")).toBe(buildA2uiContractMarkdown(versions));
   });
 
-  it("SKILL.md stays within about 7k tokens; details are looked up with --describe", () => {
+  it("SKILL.md documents every component and function in one read of about 9k tokens", () => {
     const markdown = buildA2uiSkillMarkdown(versions);
     // Same rough estimate as agent-api's a2uiSkillTokenEstimate (conservative against o200k: 9.2k real for 35 KB).
     const cjk = (markdown.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length;
-    expect((markdown.length - cjk) / 3.6 + cjk * 1.2).toBeLessThan(7000);
+    expect((markdown.length - cjk) / 3.6 + cjk * 1.2).toBeLessThan(9000);
+    const documented = new Set([...markdown.matchAll(/^• ([A-Za-z]+)\(/gm)].map((match) => match[1]));
+    for (const name of PORTAL_A2UI_COMPONENT_NAMES) expect(documented, name).toContain(name);
+    for (const name of ["Card", "Column", "Row", "List", "Tabs", "Modal", "Button", "TextField", "ChoicePicker", "Slider", "formatString", "openUrl"]) {
+      expect(documented, name).toContain(name);
+    }
+    // Property notes sit under each signature, so no lookup is needed before writing.
+    expect(markdown).toContain("  - recommendLabel: ");
+    expect(markdown).not.toContain("Shape → form");
   });
 
   it("the gallery matches the examples shipped with the installed @a2ui/web_core", () => {

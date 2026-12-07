@@ -207,6 +207,26 @@ a2ui-basic-column > .a2ui-x-item:not(:has(> .a2ui-x-badge, > .a2ui-x-icon, > .a2
   min-width: 0;
 }
 
+.a2ui-x-table-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin: -4px 0 2px;
+}
+
+.a2ui-x-table-tools .a2ui-x-link-button {
+  color: var(--a2ui-x-text-3);
+}
+
+.a2ui-x-table-tools .a2ui-x-link-button:hover,
+.a2ui-x-table-tools .a2ui-x-link-button:focus-visible {
+  color: var(--a2ui-x-text-1);
+}
+
+.a2ui-x-chart .a2ui-x-table-tools {
+  margin-top: 0;
+}
+
 .a2ui-x-table-scroll {
   overflow-x: auto;
   border: 1px solid var(--a2ui-x-line);
@@ -273,6 +293,10 @@ a2ui-basic-column > .a2ui-x-item:not(:has(> .a2ui-x-badge, > .a2ui-x-icon, > .a2
 .a2ui-x-table tr[data-highlight] td:first-child {
   box-shadow: inset 3px 0 0 var(--a2ui-x-brand);
   font-weight: 650;
+}
+
+.a2ui-x-pick[data-icon-only] {
+  padding: 0 5px;
 }
 
 .a2ui-x-pick {
@@ -1316,6 +1340,15 @@ a2ui-basic-column > .a2ui-x-item:not(:has(> .a2ui-x-badge, > .a2ui-x-icon, > .a2
   color: #fff;
   font-size: 11.5px;
   font-weight: 600;
+}
+
+.a2ui-x-compare-ribbon[data-icon-only] {
+  padding: 3px 6px 4px;
+}
+
+.a2ui-x-compare-item:not([data-recommended]) .a2ui-x-compare-ribbon {
+  background: var(--a2ui-x-surface-3);
+  color: var(--a2ui-x-text-2);
 }
 
 .a2ui-x-compare-head {

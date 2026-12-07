@@ -108,7 +108,8 @@ export const PORTAL_A2UI_COMPONENTS = {
         "Rows as an array of arrays, each holding the cell values in column order (strings or numbers). A cell may use inline Markdown such as **bold**. Numeric cells are right-aligned."
       ),
       caption: dynamicString("Optional note shown under the table, such as the data source or date."),
-      highlight: dynamicString("Optional: the row whose first cell equals this text is emphasised, for example the recommended option.")
+      highlight: dynamicString("Optional: the row whose first cell equals this text is emphasised."),
+      highlightLabel: dynamicString("Optional short label on the emphasised row, in your own words (a pick, the best value, the current setting…); without it the row is only emphasised.")
     },
     ["columns", "rows"]
   ),
@@ -172,7 +173,7 @@ export const PORTAL_A2UI_COMPONENTS = {
     "Timeline",
     {
       items: dynamicValue(
-        "Array of steps or events in order: [{title, detail?, time?, status?}]. `status` is one of done, current, todo, warning, error; omit it for a plain chronology. `detail` may use Markdown."
+        "Array of steps or events in order: [{title, detail?, time?, status?, statusLabel?}]. `status` is one of done, current, todo, warning, error; omit it for a plain chronology. `statusLabel` replaces the status word shown. `detail` may use Markdown."
       )
     },
     ["items"]
@@ -208,17 +209,18 @@ export const PORTAL_A2UI_COMPONENTS = {
     "Compare",
     {
       items: dynamicValue(
-        "2–4 options side by side: [{name, tag?, summary?, specs?: [{label, value}], pros?: [string], cons?: [string]}]. Give every item the same spec labels in the same order so rows line up; values may use inline Markdown."
+        "2–4 options side by side: [{name, tag?, badge?, summary?, specs?: [{label, value}], pros?: [string], cons?: [string]}]. `badge` is a short label on the option's corner, in your words. Give every item the same spec labels in the same order so rows line up; values may use inline Markdown."
       ),
-      recommend: dynamicString("Optional: the `name` of the recommended option; it is highlighted."),
-      title: dynamicString("Optional heading for the comparison.")
+      recommend: dynamicString("Optional: the `name` of the option to emphasise."),
+      title: dynamicString("Optional heading for the comparison."),
+      recommendLabel: dynamicString("Optional label on the emphasised option, in your words (for example why it is the pick); without it only an icon marks it.")
     },
     ["items"]
   ),
   Checklist: component(
     "Checklist",
     {
-      items: dynamicValue("Items the user works through and ticks off: [{title, detail?, critical?}]. `critical: true` marks a must-pass item. `detail` may use inline Markdown (commands in `code`)."),
+      items: dynamicValue("Items the user works through and ticks off: [{title, detail?, critical?, tag?}]. `critical: true` marks a must-pass item; `tag` is a short label of your own shown beside the title instead. `detail` may use inline Markdown (commands in `code`)."),
       title: dynamicString("Optional heading, such as \"切换前检查\".")
     },
     ["items"]
@@ -227,9 +229,11 @@ export const PORTAL_A2UI_COMPONENTS = {
     "Diagnosis",
     {
       items: dynamicValue(
-        "Possible causes, most likely first: [{cause, likelihood: high|medium|low, check?, fix?}]. `check` says how to confirm it and `fix` what to do; both may use Markdown. The user expands each cause."
+        "Possible causes, most likely first: [{cause, likelihood: high|medium|low, likelihoodLabel?, check?, fix?}]. `check` says how to confirm it and `fix` what to do; both may use Markdown. `likelihoodLabel` replaces the likelihood word shown. The user expands each cause."
       ),
-      title: dynamicString("Optional heading, such as the symptom being diagnosed.")
+      title: dynamicString("Optional heading, such as the symptom being diagnosed."),
+      checkLabel: dynamicString("Optional heading over each `check`, in your words."),
+      fixLabel: dynamicString("Optional heading over each `fix`, in your words.")
     },
     ["items"]
   ),

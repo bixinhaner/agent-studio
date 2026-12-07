@@ -170,35 +170,6 @@ go = Button(Text("生成试用申请"), "primary", Event("apply", {email: $/f/em
   }
 ];
 
-const SHAPE_GUIDE = `| The content is… | Natural forms |
-| --- | --- |
-| a verdict, a yes/no, one result | \`Summary\` (tone = the verdict), or a lead \`Metric\` |
-| a few figures it turns on | a \`Row\` of \`Metric\` tiles (\`trend\` for real series) |
-| a choice between options | \`Compare\` (2–4, with \`recommend\`); \`Table\` for many options or attributes |
-| a fault, symptom or "why" | \`Diagnosis\` |
-| a procedure in order | \`Timeline\` (status for progress), \`CodeBlock\` for commands |
-| checks to verify or prepare | \`Checklist\` |
-| a calculation with a known method | \`Calculator\`; simple live values with inputs bound to the data model |
-| parallel ideas, features, impacts | \`Highlights\`, or a List template of small Cards with an \`Icon\` |
-| several items of the same shape (sites, products, people) | \`List\` / \`Row\` with \`_template\` over a data list |
-| values over time, rankings, shares | \`Chart\`, \`Metric\` with \`trend\`, \`Progress\` |
-| several views at once | a \`Row\` of \`Card\`s (dashboard), or \`Tabs\` |
-| specs of one thing | \`KeyValue\`, with an \`Image\` / \`Figure\` if there is a picture |
-| something best seen or heard | \`Image\`, \`Figure\`, \`Video\`, \`AudioPlayer\` |
-| detail the user may skip | \`Collapsible\`, \`Modal\`, \`Tabs\` |
-| statuses and tags | \`Badge\`, \`Icon\` with a tone |
-| a choice or input the user must give next | \`ChoicePicker\`, \`TextField\`, \`CheckBox\`, \`Slider\`, \`DateTimeInput\` + \`Button\` |`;
-
-const BUILDING_BLOCKS = `- **Layout** — \`Card\` (a panel; a card inside a card is a tinted block), \`Column\`, \`Row\` (children share the width by \`weight\`; \`justify\` / \`align\`), \`List\` (vertical or horizontal; with \`_template\` it repeats over data), \`Tabs\`, \`Modal\`, \`Collapsible\`, \`Divider\`.
-- **Text and marks** — \`Text\` (Markdown; variant \`caption\` for small grey plain text), \`Icon\` (180 icons, tone and size), \`Badge\`, \`Callout\`, \`CodeBlock\`.
-- **Answers and evidence** — \`Summary\`, \`Metric\`, \`KeyValue\`, \`Table\`, \`Chart\` (bar, hbar, line, area, pie, donut), \`Progress\`, \`Timeline\`, \`Compare\`, \`Checklist\`, \`Diagnosis\`, \`Highlights\`, \`Calculator\`.
-- **Media** — \`Image\`, \`Figure\`, \`Video\`, \`AudioPlayer\`.
-- **Inputs** — \`TextField\`, \`CheckBox\`, \`ChoicePicker\` (options and values are strings), \`Slider\`, \`DateTimeInput\`; each binds to a data path.
-- **Actions** — \`Button\` with \`Event(name, context?, userMessage=…)\` (drafts a follow-up) or \`openUrl(url)\` (opens a page).
-- **Functions** — \`formatString\`, \`formatNumber\`, \`formatCurrency\`, \`formatDate\`, \`pluralize\`; checks \`required\`, \`regex\`, \`length\`, \`numeric\`, \`email\` with \`and\` / \`or\` / \`not\`; \`@index()\` in templates.
-
-Every component's properties that are not marked \`(static)\` accept a literal, a data binding (\`$/path\`) or a function call, so any component can show live or formatted values. Agent Studio's components (Summary, Metric, Compare…) are the quickest way to say common things well; when none fits, compose one from the primitives — a Row of an Icon and Text, a Card per item, a Column of Badges.`;
-
 function block(item: { title: string; lead: string; code: string }): string {
   return `### ${item.title}
 
@@ -258,7 +229,12 @@ function dataShape(text: string): string | undefined {
   return undefined;
 }
 
-function contractIndex(contract: string): string {
+/**
+ * Every component and function with its signature and property notes, in one
+ * compact list, so the agent never needs a lookup before writing a block.
+ * Choices already shown after the signature are not repeated in the notes.
+ */
+function contractReference(contract: string): string {
   const head = contract.slice(0, contract.indexOf("## Positional Component Signatures")).trim();
   const entries = (heading: string) => {
     const start = contract.indexOf(heading);
@@ -269,11 +245,11 @@ function contractIndex(contract: string): string {
   };
   const componentLines = entries("## Positional Component Signatures").map(([signature, ...notes]) => {
     const extras: string[] = [];
+    const details: string[] = [];
     notes.forEach((note, index) => {
       const match = /^ {2}- ([A-Za-z]+): (.*)$/.exec(note);
       if (!match || match[1] === "Description") return;
       const [, prop, text] = match;
-      // Basic components list item keys on the following lines: "List of maps keys:" then "* key - …".
       const keys: string[] = [];
       if (/List of maps keys:/.test(notes[index + 1] ?? "")) {
         for (const line of notes.slice(index + 2)) {
@@ -285,24 +261,30 @@ function contractIndex(contract: string): string {
       const choices = /Must be one of: (.*)$/.exec(text);
       const shape = dataShape(text);
       if (choices) extras.push(`${prop}: ${choices[1].replace(/'/g, "").split(", ").join("|")}`);
-      else if (shape) extras.push(`${prop}: ${shape}`);
-      else if (keys.length) extras.push(`${prop}: [{${keys.join(", ")}}]`);
+      else if (!shape && keys.length) extras.push(`${prop}: [{${keys.join(", ")}}]`);
+      const prose = text.replace(/\s*Must be one of: .*$/, "").trim();
+      if (prose && prose !== "List of maps keys:") details.push(`  - ${prop}: ${prose}`);
     });
     const clean = signature.replace(/, weight\? \(static\)/, "");
-    return `• ${clean}${extras.length ? ` — ${extras.join(" · ")}` : ""}`;
+    return [`• ${clean}${extras.length ? ` — ${extras.join(" · ")}` : ""}`, ...details].join("\n");
   });
-  const functionLines = entries("## Positional Function Signatures").map(([signature]) => `• ${signature}`);
+  const functionStart = contract.indexOf("## Positional Function Signatures");
+  const functionEnd = contract.indexOf("\n## ", functionStart + 10);
+  const functions = contract
+    .slice(functionStart, functionEnd < 0 ? undefined : functionEnd)
+    .replace("## Positional Function Signatures\n\nUse these exact positional signatures to instantiate check rules or logic functions:\n", "")
+    .trim();
   return `${head}
 
 ## Components
 
-Positional signatures; \`?\` marks optional arguments, \`(static)\` ones take a literal, never a \`$\` binding. Every component also takes \`weight=\` (static), its share of a Row or Column. After the dash: allowed values and data shapes.
+Positional signatures; \`?\` marks optional arguments, \`(static)\` ones take a literal, never a \`$\` binding. Every component also takes \`weight=\` (static), its share of a Row or Column. After the dash: allowed values; below: what each property does.
 
 ${componentLines.join("\n")}
 
 ## Functions
 
-${functionLines.join("\n")}`;
+${functions}`;
 }
 
 /** references/a2ui-techniques.md: the composition techniques with their worked examples. */
@@ -338,64 +320,30 @@ ${fullContract()}
 export function buildA2uiSkillMarkdown(versions: { agent: string; webCore: string }): string {
   return `---
 name: a2ui
-description: Native UI inside Agent Studio portal replies — cards, dashboards, live inputs, charts, comparisons, diagnoses, checklists, calculators, media, modals and forms, composed freely from the A2UI v1.0 catalog. Use only when this turn's runtime context says an A2UI renderer is available.
+description: Native UI inside Agent Studio portal replies — the whole A2UI v1.0 catalog (layout, text, icons, media, lists with templates, tabs, modals, inputs, buttons, data binding) plus Agent Studio's components (metrics, charts, tables, comparisons, diagnoses, checklists, calculators, timelines). Use only when this turn's runtime context says an A2UI renderer is available.
 ---
 
 # Agent Studio A2UI
 
-The Agent Studio portal renders A2UI v1.0 blocks inside your reply as native, theme-aware UI. A block is A2UI Express text between literal \`<a2ui>\` and \`</a2ui>\` lines inside your normal Markdown reply. The whole A2UI v1.0 basic catalog is available — layout, text, icons, images, video, audio, lists with templates, tabs, modals, inputs, buttons, data binding and every function — plus Agent Studio's components for answers (verdicts, metrics, comparisons, diagnoses, checklists, live calculators, charts, tables, timelines).
+The Agent Studio portal renders A2UI v1.0 blocks inside your reply as native, theme-aware UI. A block is A2UI Express text between literal \`<a2ui>\` and \`</a2ui>\` lines inside your normal Markdown reply. Use it only when this turn's runtime context says "A2UI renderer: available"; other channels show the raw text.
 
-Use A2UI only when this turn's runtime context says "A2UI renderer: available". Other channels (DingTalk, Zendesk, CREST, API) show the raw text, so never write \`<a2ui>\` there.
+## What matters
 
-## How to design
-
-You are designing an interface for this answer, not filling a template. The form follows the content, so answers of different shapes look different.
-
-1. **Read the shape.** Name what the answer is — a verdict, figures, a choice, a fault, a procedure, checks, a calculation, parallel ideas, a set of similar items, a series, several views, something to see or hear — and what the user will do with it.
-2. **Compose the form.** Start from the table below, then combine freely: any component can be the root, components nest, cards sit side by side, templates repeat over data, inputs drive other components through the data model, detail hides in a Modal or Collapsible. When no ready-made component fits, build one from primitives.
-3. **Lead with what matters.** The first thing the user sees should answer them: a Summary, a Metric row, a recommendation, a chart, a picture — whichever states it fastest. Component titles replace \`Text("### …")\` headings.
-4. **Let it breathe.** Group what belongs together; push optional depth into Tabs, Collapsible or a Modal. The surface is at most 760 px wide and often on a phone: Rows hold 2–4 items and wrap.
-5. **Make it live when it helps.** Inputs bound to the data model update other components instantly; a Calculator recomputes formulas you know (state the method and its limits in \`note\`). Prefer either over a form that asks the user to send values back.
-6. **Callouts are for real caveats** — a risk, a must-not-do, an important condition (tone \`warning\` or \`danger\`). Not as a closing summary.
-7. **Accurate data only.** Every number, name, status, image and link must come from the conversation, tools or knowledge you were given; never invent sample data or URLs.
-8. **Around the UI.** Open the reply with one or two sentences of Markdown and do not restate the UI in Markdown. One block is usual; when the answer has distinct parts (say a comparison, then rollout steps), several blocks with Markdown between them read well — each block has its own \`surface\` id and data model.
-9. **Next step.** When there is an obvious next request, add a Button whose \`userMessage\` is that request in the user's words; it is drafted into the message box, never sent automatically. Use \`openUrl\` for a page the user should open.
-10. **Skip A2UI** for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, documents, code files).
-11. Write in the user's language. Never put secrets, tokens or other users' data in a block.
-
-## Shape → form
-
-Starting points, not rules:
-
-${SHAPE_GUIDE}
-
-## Building blocks
-
-${BUILDING_BLOCKS}
-
-## Composition techniques
-
-${A2UI_SKILL_TECHNIQUES.map((item) => `- **${item.title}.** ${item.lead}`).join("\n")}
-
-## Looking things up
-
-The component index below gives every signature. For the components you pick, get their property notes, how their text renders and worked examples with:
-
-\`\`\`bash
-node <this skill's directory>/scripts/validate-a2ui.mjs --describe Calculator List Modal
-\`\`\`
-
-\`references/\` next to this file holds the same material as documents: \`a2ui-techniques.md\` (the techniques above, worked), \`a2ui-patterns.md\` (complete answers of common shapes), \`a2ui-gallery.md\` (the ~40 example cards that ship with A2UI v1.0, rewritten for this catalog; each lists the techniques it shows) and \`a2ui-contract.md\` (every property note).
+- **It is your design.** Nothing here prescribes a form. Any component can be the root, components nest freely, a reply may hold one block, several, or none. Use UI where it shows the answer better than Markdown would; plain Markdown is just as good for short answers, prose, emails, translations and documents.
+- **The reader comes first.** What they asked should be the first thing they see; detail they may skip can wait one click away.
+- **Real data only.** Every number, name, status, image and link comes from the conversation, tools or knowledge you were given. When you computed figures or produced files, the figures themselves belong in the reply, not only the download link.
+- **Your words, in the user's language.** Every title, label, badge and status text is yours to write; components have no fixed wording to reuse.
+- Never put secrets, tokens or other users' data in a block, and never mention A2UI, this skill or the validator to the user.
 
 ## Writing rules
 
-1. Start each block with \`surface("<short-unique-id>")\` and assign \`root\`. Each block is self-contained: set every value it binds and never update or delete a surface from an earlier reply.
-2. Put data inline (\`Table([...], [[...]])\`) or in the data model (\`$/rows = [...]\` then \`Table([...], $/rows)\`); the data model reads better for longer lists and is required for bindings and templates. Quote map keys that are not plain identifiers — keys that start with a digit or contain spaces or symbols: \`{label: "雅加达", "4G": 120}\`.
+1. Start each block with \`surface("<short-unique-id>")\` and assign \`root\`. Each block is self-contained: set every value it binds; never update a surface from an earlier reply.
+2. Data goes inline (\`Table([...], [[...]])\`) or in the data model (\`$/rows = [...]\` then \`Table([...], $/rows)\`); bindings and templates need the data model. Quote map keys that are not plain identifiers: \`{label: "雅加达", "4G": 120}\`.
 3. In strings write \`\\n\` for a line break; a backslash at the end of a line is not a line continuation.
-4. Inline Markdown (\*\*bold\*\*, [links](…), \`code\`) renders only in these properties: ${markdownPropertySummary()}. Every other text — titles, labels, units, tags, tab titles, \`Text\` caption — shows as typed, so keep Markdown out of it.
-5. Give every check a message in the user's language, e.g. \`?required("请填写站点")\`.
-6. Media and links: https URLs, or knowledge-base / conversation file paths exactly as in a Markdown image. No other schemes.
-7. Before answering, validate every block and fix every ERROR (it also catches values the renderer would reject). The validator prints DESIGN HINT lines about overused or mismatched forms: apply the ones that fit this content and validate again (do not mention this to the user):
+4. Inline Markdown (\\*\\*bold\\*\\*, [links](…), \`code\`) renders only in these properties: ${markdownPropertySummary()}. Every other text shows as typed.
+5. Media and links: https URLs, or knowledge-base / conversation file paths exactly as in a Markdown image.
+6. An Event's \`userMessage\` is drafted into the user's message box (never sent automatically); \`openUrl(url)\` opens a page. A Button with neither only acts inside the card.
+7. A block that does not render is shown to the reader as plain text. To check one before answering, run the validator; its DESIGN HINT lines are suggestions you may ignore:
 
    \`\`\`bash
    node <this skill's directory>/scripts/validate-a2ui.mjs - <<'A2UI'
@@ -405,10 +353,12 @@ node <this skill's directory>/scripts/validate-a2ui.mjs --describe Calculator Li
    A2UI
    \`\`\`
 
+\`references/\` holds optional inspiration — \`a2ui-techniques.md\` (binding, templates, dashboards, modals, media, formatting, forms, each worked), \`a2ui-patterns.md\` and \`a2ui-gallery.md\` (the example cards that ship with A2UI v1.0). You do not need them to write a block.
+
 ## A2UI Express contract
 
 Generated from @a2ui/agent ${versions.agent} and @a2ui/web_core ${versions.webCore} for the full A2UI v1.0 basic catalog plus Agent Studio's components.
 
-${contractIndex(fullContract())}
+${contractReference(fullContract())}
 `;
 }

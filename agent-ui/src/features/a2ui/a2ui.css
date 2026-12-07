@@ -649,3 +649,18 @@
 .a2ui-block a2ui-basic-column > a2ui-basic-row[style*="justify-content"] {
   align-self: stretch;
 }
+
+/* A card that did not render: its text, read as ordinary reply text. */
+.a2ui-block-fallback {
+  margin-top: 8px;
+  color: var(--portal-text-1, #111827);
+  overflow-wrap: anywhere;
+}
+
+.a2ui-block-fallback > :first-child {
+  margin-top: 0;
+}
+
+.a2ui-block-fallback > :last-child {
+  margin-bottom: 0;
+}

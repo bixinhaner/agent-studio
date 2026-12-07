@@ -38,13 +38,16 @@ describe("Live Cards audience", () => {
     expect(normalizeSystemSettingsPayload(legacy).liveCards.mode).toBe("selected");
   });
 
-  it("points the model at the release's skill, the describe command and the validator", () => {
+  it("points the model at the release's skill and the optional validator, without prescribing a form", () => {
     const hint = portalA2uiRuntimeHints(internalUser, { mode: "all", emails: [] });
     expect(hint).toHaveLength(1);
     expect(hint[0]).toBe(a2uiPortalRuntimeHint());
     expect(hint[0]).toContain(path.join(A2UI_SKILL_DIR, "SKILL.md"));
     expect(hint[0]).toMatch(/about \d+k tokens; allow at least \d+k output tokens/);
-    expect(hint[0]).toContain(`${path.join(A2UI_SKILL_DIR, "scripts", "validate-a2ui.mjs")} --describe`);
+    expect(hint[0]).toContain(path.join(A2UI_SKILL_DIR, "scripts", "validate-a2ui.mjs"));
+    expect(hint[0]).not.toContain("--describe");
+    expect(hint[0]).toContain("optional");
+    expect(hint[0]).toContain("plain Markdown is equally fine");
     expect(hint[0]).toContain("never mention A2UI");
   });
 

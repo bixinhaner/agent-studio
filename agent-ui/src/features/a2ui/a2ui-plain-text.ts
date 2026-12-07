@@ -1,3 +1,4 @@
+import { A2UI_CHROME, a2uiCardLanguage, type A2uiChromeLanguage } from "./a2ui-chrome";
 import { compileA2uiBlock } from "./a2ui-compiler";
 import { splitA2uiBlocks } from "./a2ui-markdown";
 import { fixEscapedLineBreaks } from "./a2ui-text";
@@ -74,9 +75,14 @@ function childIds(children: unknown): { ids: string[]; template?: { componentId:
   return { ids: [] };
 }
 
-const STATUS_LABEL: Record<string, string> = { done: "已完成", current: "进行中", todo: "待处理", warning: "需注意", error: "失败" };
-
-function renderSurface(components: Node[], data: unknown): string {
+function renderSurface(components: Node[], data: unknown, language: A2uiChromeLanguage = "zh"): string {
+  const c = A2UI_CHROME[language];
+  const zh = language === "zh";
+  // Punctuation follows the card's language: "标签：值（注）" or "Label: value (note)".
+  const colon = zh ? "：" : ": ";
+  const paren = (value: string) => (zh ? `（${value}）` : ` (${value})`);
+  const statusLabel: Record<string, string> = { done: c.stepDone, current: c.stepCurrent, todo: c.stepTodo, warning: c.stepWarning, error: c.stepError };
+  const likelihoodLabel: Record<string, string> = { high: c.likelihoodHigh, medium: c.likelihoodMedium, low: c.likelihoodLow };
   const byId = new Map(components.map((component) => [component.id, component]));
 
   const renderId = (id: string, scope: Scope, depth: number): string => {
@@ -125,7 +131,12 @@ function renderSurface(components: Node[], data: unknown): string {
           Array.isArray(row) ? row : columns.length ? columns.map((column) => (row as Record<string, unknown>)?.[column]) : Object.values(row ?? {})
         );
         const caption = str(props.caption);
-        return `${markdownTable(columns, rows)}${caption ? `\n\n${caption}` : ""}`;
+        const highlight = str(props.highlight).trim();
+        const label = str(props.highlightLabel).trim();
+        const marked = highlight && label
+          ? rows.map((row) => (str(row[0]).replace(/\*/g, "").trim() === highlight.replace(/\*/g, "") ? [`${str(row[0])}${paren(label)}`, ...row.slice(1)] : row))
+          : rows;
+        return `${markdownTable(columns, marked)}${caption ? `\n\n${caption}` : ""}`;
       }
       case "Chart": {
         const rows = asRecords(props.data);
@@ -141,14 +152,14 @@ function renderSurface(components: Node[], data: unknown): string {
       case "Metric": {
         const delta = str(props.delta);
         const caption = str(props.caption);
-        return `- **${str(props.label)}**：${str(props.value)}${delta ? `（${delta}）` : ""}${caption ? ` ${caption}` : ""}`;
+        return `- **${str(props.label)}**${colon}${str(props.value)}${delta ? paren(delta) : ""}${caption ? ` ${caption}` : ""}`;
       }
       case "Badge":
         return `【${str(props.text)}】`;
       case "Progress": {
         const value = Number(props.value) || 0;
         const max = Number(props.max) || 100;
-        return `- ${str(props.label)}：${str(props.caption) || `${Math.round((value / max) * 100)}%`}`;
+        return `- ${str(props.label)}${colon}${str(props.caption) || `${Math.round((value / max) * 100)}%`}`;
       }
       case "Callout": {
         const title = str(props.title);
@@ -161,17 +172,17 @@ function renderSurface(components: Node[], data: unknown): string {
       case "Timeline":
         return asRecords(props.items)
           .map((item, index) => {
-            const status = STATUS_LABEL[str(item.status)];
+            const status = str(item.statusLabel) || statusLabel[str(item.status)];
             const time = str(item.time);
             const detail = str(item.detail);
-            return `${index + 1}. ${status ? `[${status}] ` : ""}**${str(item.title)}**${time ? `（${time}）` : ""}${detail ? `：${detail.replace(/\n/g, " ")}` : ""}`;
+            return `${index + 1}. ${status ? `[${status}] ` : ""}**${str(item.title)}**${time ? paren(time) : ""}${detail ? `${colon}${detail.replace(/\n/g, " ")}` : ""}`;
           })
           .join("\n");
       case "KeyValue": {
         const items = Array.isArray(props.items)
           ? asRecords(props.items).map((item) => [item.label, item.value] as const)
           : Object.entries((props.items as Record<string, unknown>) ?? {});
-        return items.map(([label, value]) => `- **${str(label)}**：${str(value)}`).join("\n");
+        return items.map(([label, value]) => `- **${str(label)}**${colon}${str(value)}`).join("\n");
       }
       case "CodeBlock": {
         const title = str(props.title);
@@ -188,7 +199,10 @@ function renderSurface(components: Node[], data: unknown): string {
         const labels = [...new Set(items.flatMap((item) => (Array.isArray(item.specs) ? asRecords(item.specs).map((spec) => str(spec.label)) : Object.keys((item.specs as Record<string, unknown>) ?? {}))))];
         const specValue = (item: Record<string, unknown>, label: string) =>
           Array.isArray(item.specs) ? asRecords(item.specs).find((spec) => str(spec.label) === label)?.value : (item.specs as Record<string, unknown> | undefined)?.[label];
-        const name = (item: Record<string, unknown>) => `${str(item.name)}${recommend && str(item.name).trim() === recommend ? "（推荐）" : ""}`;
+        const name = (item: Record<string, unknown>) => {
+          const badge = str(item.badge).trim() || (recommend && str(item.name).trim() === recommend ? str(props.recommendLabel).trim() || c.recommended : "");
+          return `${str(item.name)}${badge ? paren(badge) : ""}`;
+        };
         const title = str(props.title);
         const table = labels.length ? markdownTable(["", ...items.map(name)], labels.map((label) => [label, ...items.map((item) => specValue(item, label))])) : "";
         const points = items
@@ -196,7 +210,7 @@ function renderSurface(components: Node[], data: unknown): string {
             const pros = (Array.isArray(item.pros) ? item.pros : []).map((point) => `  - ✓ ${str(point)}`);
             const cons = (Array.isArray(item.cons) ? item.cons : []).map((point) => `  - ✗ ${str(point)}`);
             const summary = str(item.summary);
-            return pros.length || cons.length || summary ? [`- **${name(item)}**${summary ? `：${summary}` : ""}`, ...pros, ...cons].join("\n") : "";
+            return pros.length || cons.length || summary ? [`- **${name(item)}**${summary ? `${colon}${summary}` : ""}`, ...pros, ...cons].join("\n") : "";
           })
           .filter(Boolean)
           .join("\n");
@@ -205,16 +219,21 @@ function renderSurface(components: Node[], data: unknown): string {
       case "Checklist": {
         const title = str(props.title);
         const items = (Array.isArray(props.items) ? props.items : []).map((item) => (typeof item === "string" ? { title: item } : (item as Record<string, unknown>)));
-        const lines = items.map((item) => `- [ ] ${str(item.title)}${item.critical === true ? "（关键）" : ""}${str(item.detail) ? `：${str(item.detail)}` : ""}`);
+        const lines = items.map((item) => {
+          const tag = str(item.tag).trim() || (item.critical === true ? c.critical : "");
+          return `- [ ] ${str(item.title)}${tag ? paren(tag) : ""}${str(item.detail) ? `${colon}${str(item.detail)}` : ""}`;
+        });
         return [title ? `**${title}**` : "", lines.join("\n")].filter(Boolean).join("\n\n");
       }
       case "Diagnosis": {
         const title = str(props.title);
-        const label: Record<string, string> = { high: "高", medium: "中", low: "低" };
+        const checkLabel = str(props.checkLabel) || c.howToCheck;
+        const fixLabel = str(props.fixLabel) || c.howToFix;
         const lines = asRecords(props.items).map((item, index) => {
-          const parts = [`${index + 1}. **${str(item.cause ?? item.title)}**（可能性${label[str(item.likelihood)] ?? "中"}）`];
-          if (str(item.check)) parts.push(`   - 怎么确认：${str(item.check).replace(/\n/g, " ")}`);
-          if (str(item.fix)) parts.push(`   - 怎么处理：${str(item.fix).replace(/\n/g, " ")}`);
+          const likelihood = str(item.likelihoodLabel) || likelihoodLabel[str(item.likelihood)] || c.likelihoodMedium;
+          const parts = [`${index + 1}. **${str(item.cause ?? item.title)}**${paren(likelihood)}`];
+          if (str(item.check)) parts.push(`   - ${checkLabel}${colon}${str(item.check).replace(/\n/g, " ")}`);
+          if (str(item.fix)) parts.push(`   - ${fixLabel}${colon}${str(item.fix).replace(/\n/g, " ")}`);
           return parts.join("\n");
         });
         return [title ? `**${title}**` : "", lines.join("\n")].filter(Boolean).join("\n\n");
@@ -222,28 +241,28 @@ function renderSurface(components: Node[], data: unknown): string {
       case "Highlights":
         return (Array.isArray(props.items) ? props.items : [])
           .map((item) => (typeof item === "string" ? { title: item } : (item as Record<string, unknown>)))
-          .map((item) => `- **${str(item.title)}**${str(item.detail) ? `：${str(item.detail)}` : ""}`)
+          .map((item) => `- **${str(item.title)}**${str(item.detail) ? `${colon}${str(item.detail)}` : ""}`)
           .join("\n");
       case "Figure":
-        return str(props.caption) ? `（图：${str(props.caption)}）` : "";
+        return str(props.caption) ? paren(`${c.figure}${colon}${str(props.caption)}`).trim() : "";
       case "Image": {
         const url = str(props.url);
         const label = str(props.description);
         if (/^https?:\/\//i.test(url) && !["icon", "avatar"].includes(str(props.variant))) return `![${label}](${url})`;
-        return label ? `（图：${label}）` : "";
+        return label ? paren(`${c.figure}${colon}${label}`).trim() : "";
       }
       case "Video":
       case "AudioPlayer": {
         const url = str(props.url);
-        const label = str(props.description) || (node.component === "Video" ? "视频" : "音频");
-        return /^https?:\/\//i.test(url) ? `[${label}](${url})` : `（${label}）`;
+        const label = str(props.description) || (node.component === "Video" ? c.video : c.audio);
+        return /^https?:\/\//i.test(url) ? `[${label}](${url})` : paren(label).trim();
       }
       case "Calculator": {
         const title = str(props.title);
-        const inputs = asRecords(props.inputs).map((input) => `- ${str(input.label || input.key)}：${str(input.value)}${str(input.unit) ? ` ${str(input.unit)}` : ""}`);
-        const outputs = asRecords(props.outputs).map((output) => `- ${str(output.label || output.key)} = \`${str(output.formula)}\`${str(output.unit) ? `（${str(output.unit)}）` : ""}`);
+        const inputs = asRecords(props.inputs).map((input) => `- ${str(input.label || input.key)}${colon}${str(input.value)}${str(input.unit) ? ` ${str(input.unit)}` : ""}`);
+        const outputs = asRecords(props.outputs).map((output) => `- ${str(output.label || output.key)} = \`${str(output.formula)}\`${str(output.unit) ? paren(str(output.unit)) : ""}`);
         const note = str(props.note);
-        return [title ? `**${title}**` : "", inputs.length ? `输入：\n${inputs.join("\n")}` : "", outputs.length ? `公式：\n${outputs.join("\n")}` : "", note].filter(Boolean).join("\n\n");
+        return [title ? `**${title}**` : "", inputs.join("\n"), outputs.join("\n"), note].filter(Boolean).join("\n\n");
       }
       default:
         // Buttons and inputs only work inside the portal.
@@ -258,10 +277,11 @@ function renderSurface(components: Node[], data: unknown): string {
 export function a2uiBlockToMarkdown(code: string): string {
   const compiled = compileA2uiBlock(code, true);
   if (!compiled.ok) return "";
+  const language = a2uiCardLanguage(code);
   return compiled.messages
     .map((message) => {
       const create = (message as { createSurface?: { components?: Node[]; dataModel?: unknown } }).createSurface;
-      return create?.components ? renderSurface(create.components, create.dataModel ?? {}) : "";
+      return create?.components ? renderSurface(create.components, create.dataModel ?? {}, language) : "";
     })
     .filter(Boolean)
     .join("\n\n")

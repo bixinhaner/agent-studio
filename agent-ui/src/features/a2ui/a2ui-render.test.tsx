@@ -79,20 +79,32 @@ describe("A2uiBlock", () => {
   });
 
   it("shows a compact fallback with the source when the block does not compile", async () => {
-    const view = render(<A2uiBlock code={'surface("s")\nroot = Marquee("home")'} complete mode="readonly" showErrorDetail />);
+    const view = render(<A2uiBlock code={'surface("s")\nroot = Marquee("首页公告")'} complete mode="readonly" showErrorDetail />);
     await waitFor(() => expect(view.container.textContent).toContain("交互卡片无法显示"), { timeout: 5000 });
     expect(view.container.querySelector(".a2ui-block-error-detail")?.textContent).toContain("Marquee");
   });
 
-  it("keeps the source and compiler error out of the portal fallback", async () => {
-    const view = render(<A2uiBlock code={'surface("s")\nroot = Marquee("home")'} complete mode="interactive" />);
-    await waitFor(() => expect(view.container.textContent).toContain("交互卡片无法显示"), { timeout: 5000 });
+  it("shows the card's text instead of an error in the portal, and reports the failure", async () => {
+    const onInteraction = vi.fn();
+    const code = 'surface("broken")\nroot = Column([Marquee("**主备切换**需要维护窗口"), Badge("warning")])';
+    const view = render(<A2uiBlock code={code} complete mode="interactive" onInteraction={onInteraction} />);
+    await waitFor(() => expect(view.container.querySelector(".a2ui-block-fallback strong")?.textContent).toBe("主备切换"), { timeout: 5000 });
+    expect(view.container.textContent).toContain("没能显示成卡片");
     expect(view.container.textContent).not.toContain("Marquee");
+    expect(view.container.textContent).not.toContain("warning");
     expect(view.container.querySelector(".a2ui-block-source")).toBeNull();
+    expect(onInteraction).toHaveBeenCalledWith(expect.objectContaining({ type: "render_failed", surface: "broken" }));
+  });
+
+  it("speaks the card's language in its own words: an English card gets English chrome", async () => {
+    const code = 'surface("en")\nroot = Column([Marquee("Switch-over needs a maintenance window")])';
+    const view = render(<A2uiBlock code={code} complete mode="interactive" />);
+    await waitFor(() => expect(view.container.textContent).toContain("couldn't be shown as a card"), { timeout: 5000 });
+    expect(view.container.textContent).toContain("Switch-over needs a maintenance window");
   });
 
   it("shows a placeholder while an incomplete block cannot compile yet", async () => {
-    const view = render(<A2uiBlock code={'surface("s")\nroot = Card('} complete={false} mode="interactive" />);
+    const view = render(<A2uiBlock code={'surface("s")\nroot = Card(Text("正在生成'} complete={false} mode="interactive" />);
     await waitFor(() => expect(view.container.textContent).toContain("界面生成中"), { timeout: 5000 });
   });
 });
@@ -132,7 +144,9 @@ describe("agent-studio components", () => {
     expect(root.querySelectorAll(".a2ui-x-slice")).toHaveLength(2);
     expect(root.querySelector(".a2ui-x-metric-delta[data-tone='negative']")?.textContent).toContain("+5 ms");
     expect(root.querySelectorAll(".a2ui-x-spark")).toHaveLength(1);
-    expect(root.querySelector("tr[data-highlight] .a2ui-x-pick")?.textContent).toBe("推荐");
+    // No label from the model: the row is marked by an icon only, never a fixed word.
+    expect(root.querySelector("tr[data-highlight] .a2ui-x-pick")?.textContent).toBe("");
+    expect(root.querySelector("tr[data-highlight] .a2ui-x-pick")?.getAttribute("aria-label")).toBe("推荐");
     expect(root.querySelector(".a2ui-x-timeline-item[data-status='current']")?.textContent).toContain("1 天");
     expect(root.querySelector(".a2ui-x-kv[data-columns='2']")?.textContent).toContain("B40");
     expect(root.querySelector(".a2ui-x-callout[data-tone='warning']")?.textContent).toContain("备份");
@@ -170,7 +184,8 @@ calc = Calculator([{key: "p", label: "功率", value: 10, min: 0, max: 20, step:
     await waitFor(() => expect(view.container.querySelector(".a2ui-x-calc")).not.toBeNull(), { timeout: 5000 });
     const root = view.container;
     expect(root.querySelector(".a2ui-x-summary[data-tone='success'] strong")?.textContent).toBe("4 台");
-    expect(root.querySelector(".a2ui-x-compare-item[data-recommended] .a2ui-x-compare-ribbon")?.textContent).toBe("推荐");
+    expect(root.querySelector(".a2ui-x-compare-item[data-recommended] .a2ui-x-compare-ribbon")?.textContent).toBe("");
+    expect(root.querySelector(".a2ui-x-compare-item[data-recommended] .a2ui-x-compare-ribbon")?.getAttribute("aria-label")).toBe("推荐");
     expect(root.querySelectorAll(".a2ui-x-compare-spec")).toHaveLength(2);
     expect(root.querySelector(".a2ui-x-checklist-count")?.textContent).toBe("0 / 2");
     await act(async () => root.querySelector<HTMLLabelElement>(".a2ui-x-checklist-items label")!.click());
@@ -255,5 +270,52 @@ extra = Column([Timeline([{title: "一", status: "done"}]), Compare([{name: "A"}
     await waitFor(() => expect(view.container.querySelector("button")).not.toBeNull(), { timeout: 5000 });
     await act(async () => view.container.querySelector("button")!.click());
     expect(onFollowUp).not.toHaveBeenCalled();
+  });
+});
+
+describe("labels written by the model", () => {
+  it("uses the model's own words for the pick, badges, statuses and diagnosis headings", async () => {
+    const code = `surface("labels")
+root = Column([t, cmp, steps, chk, dx])
+t = Table(["Plan", "Price"], [["Lite", "$9"], ["Pro", "$29"]], _, "Pro", "Best value")
+cmp = Compare([{name: "2T2R", badge: "Cheapest"}, {name: "4T4R"}], "4T4R", "Antennas", "Fits high traffic")
+steps = Timeline([{title: "Upgrade", status: "current", statusLabel: "Running now"}])
+chk = Checklist([{title: "Backup", critical: true, tag: "Required"}], "Before you start")
+dx = Diagnosis([{cause: "Wrong ACS URL", likelihood: "high", likelihoodLabel: "Most likely", check: "Open the web UI", fix: "Correct it"}], "Not online", "Confirm", "Resolve")`;
+    const view = render(<A2uiBlock code={code} complete mode="interactive" />);
+    await waitFor(() => expect(view.container.querySelector(".a2ui-x-diagnosis")).not.toBeNull(), { timeout: 5000 });
+    const root = view.container;
+    expect(root.querySelector("tr[data-highlight] .a2ui-x-pick")?.textContent).toBe("Best value");
+    expect(root.querySelector(".a2ui-x-compare-item[data-recommended] .a2ui-x-compare-ribbon")?.textContent).toBe("Fits high traffic");
+    expect(root.querySelector(".a2ui-x-compare-item[data-badged]:not([data-recommended]) .a2ui-x-compare-ribbon")?.textContent).toBe("Cheapest");
+    expect(root.querySelector(".a2ui-x-timeline-item[data-status='current'] .a2ui-x-badge")?.textContent).toBe("Running now");
+    expect(root.querySelector(".a2ui-x-checklist-critical")?.textContent).toBe("Required");
+    expect(root.querySelector(".a2ui-x-diagnosis-likelihood")?.textContent).toBe("Most likely");
+    expect([...root.querySelectorAll(".a2ui-x-diagnosis-label")].map((node) => node.textContent)).toEqual(["Confirm", "Resolve"]);
+    // English card, English chrome.
+    expect(root.textContent).toContain("Copy table");
+    expect(root.textContent).not.toMatch(/[\u4e00-\u9fff]/);
+  });
+});
+
+describe("table tools and interaction tracking", () => {
+  it("copies a table as tab-separated text and reports what the reader did", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const onInteraction = vi.fn();
+    const code = `surface("tbl")
+root = Column([t, more])
+t = Table(["站点", "负载"], [["**雅加达**", 72], ["泗水", 91]])
+more = Collapsible("更多", Text("细节"))`;
+    const view = render(<A2uiBlock code={code} complete mode="interactive" onInteraction={onInteraction} />);
+    await waitFor(() => expect(view.container.querySelector(".a2ui-x-table-tools")).not.toBeNull(), { timeout: 5000 });
+    const copy = view.container.querySelector<HTMLButtonElement>("[data-lc-event='table_copy']")!;
+    expect(copy.textContent).toBe("复制表格");
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledWith("站点\t负载\n雅加达\t72\n泗水\t91");
+    await waitFor(() => expect(copy.textContent).toBe("已复制"));
+    await act(async () => view.container.querySelector<HTMLElement>(".a2ui-x-collapsible summary")!.click());
+    expect(onInteraction.mock.calls.map(([event]) => event.type)).toEqual(["table_copy", "collapsible_open"]);
+    expect(onInteraction).toHaveBeenCalledWith(expect.objectContaining({ surface: "tbl" }));
   });
 });

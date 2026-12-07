@@ -102,7 +102,7 @@ Use these exact positional signatures to instantiate components. Do not output p
   - label: The text to display next to the checkbox.
   - value: The current state of the checkbox (true for checked, false for unchecked).
 • Checklist(items, title?, weight? (static))
-  - items: Items the user works through and ticks off: [{title, detail?, critical?}]. `critical: true` marks a must-pass item. `detail` may use inline Markdown (commands in `code`).
+  - items: Items the user works through and ticks off: [{title, detail?, critical?, tag?}]. `critical: true` marks a must-pass item; `tag` is a short label of your own shown beside the title instead. `detail` may use inline Markdown (commands in `code`).
   - title: Optional heading, such as "切换前检查".
 • ChoicePicker(label?, variant? (static), options (static), value, displayStyle? (static), filterable? (static), weight? (static), checks? (static))
   - Description: A component that allows selecting one or more options from a list.
@@ -128,10 +128,11 @@ Use these exact positional signatures to instantiate components. Do not output p
   - children: Defines the children. Use an array of strings for a fixed set of children, or a template object to generate children from a data list. Children cannot be defined inline, they must be referred to by ID.
   - justify: Defines the arrangement of children along the main axis (vertically). Use 'spaceBetween' to push items to the edges (e.g. header at top, footer at bottom), or 'start'/'end'/'center' to pack them together. Must be one of: 'start', 'center', 'end', 'spaceBetween', 'spaceAround', 'spaceEvenly', 'stretch'
   - align: Defines the alignment of children along the cross axis (horizontally). This is similar to the CSS 'align-items' property. Must be one of: 'center', 'end', 'start', 'stretch'
-• Compare(items, recommend?, title?, weight? (static))
-  - items: 2–4 options side by side: [{name, tag?, summary?, specs?: [{label, value}], pros?: [string], cons?: [string]}]. Give every item the same spec labels in the same order so rows line up; values may use inline Markdown.
-  - recommend: Optional: the `name` of the recommended option; it is highlighted.
+• Compare(items, recommend?, title?, recommendLabel?, weight? (static))
+  - items: 2–4 options side by side: [{name, tag?, badge?, summary?, specs?: [{label, value}], pros?: [string], cons?: [string]}]. `badge` is a short label on the option's corner, in your words. Give every item the same spec labels in the same order so rows line up; values may use inline Markdown.
+  - recommend: Optional: the `name` of the option to emphasise.
   - title: Optional heading for the comparison.
+  - recommendLabel: Optional label on the emphasised option, in your words (for example why it is the pick); without it only an icon marks it.
 • DateTimeInput(value, enableDate? (static), enableTime? (static), min?, max?, label?, weight? (static), checks? (static))
   - value: The selected date and/or time value in ISO 8601 format. If not yet set, initialize with an empty string.
   - enableDate: If true, allows the user to select a date.
@@ -139,9 +140,11 @@ Use these exact positional signatures to instantiate components. Do not output p
   - min: The minimum allowed date/time in ISO 8601 format.
   - max: The maximum allowed date/time in ISO 8601 format.
   - label: The text label for the input field.
-• Diagnosis(items, title?, weight? (static))
-  - items: Possible causes, most likely first: [{cause, likelihood: high|medium|low, check?, fix?}]. `check` says how to confirm it and `fix` what to do; both may use Markdown. The user expands each cause.
+• Diagnosis(items, title?, checkLabel?, fixLabel?, weight? (static))
+  - items: Possible causes, most likely first: [{cause, likelihood: high|medium|low, likelihoodLabel?, check?, fix?}]. `check` says how to confirm it and `fix` what to do; both may use Markdown. `likelihoodLabel` replaces the likelihood word shown. The user expands each cause.
   - title: Optional heading, such as the symptom being diagnosed.
+  - checkLabel: Optional heading over each `check`, in your words.
+  - fixLabel: Optional heading over each `fix`, in your words.
 • Divider(axis? (static), weight? (static))
   - axis: The orientation of the divider. Must be one of: 'horizontal', 'vertical'
 • Figure(src, caption?, weight? (static))
@@ -200,11 +203,12 @@ Use these exact positional signatures to instantiate components. Do not output p
   - detail: Optional one or two sentences of context or the main condition.
   - tone: brand for a plain answer or recommendation; success for yes / healthy; warning for "yes, but" or partial; danger for no / not supported. Must be one of: 'neutral', 'info', 'success', 'warning', 'danger', 'brand'
   - tags: Optional short tags shown under the headline, such as the product, version or scope the answer applies to.
-• Table(columns, rows, caption?, highlight?, weight? (static))
+• Table(columns, rows, caption?, highlight?, highlightLabel?, weight? (static))
   - columns: Column headers.
   - rows: Rows as an array of arrays, each holding the cell values in column order (strings or numbers). A cell may use inline Markdown such as **bold**. Numeric cells are right-aligned.
   - caption: Optional note shown under the table, such as the data source or date.
-  - highlight: Optional: the row whose first cell equals this text is emphasised, for example the recommended option.
+  - highlight: Optional: the row whose first cell equals this text is emphasised.
+  - highlightLabel: Optional short label on the emphasised row, in your own words (a pick, the best value, the current setting…); without it the row is only emphasised.
 • Tabs(tabs (static), weight? (static))
   - tabs: An array of objects, where each object defines a tab with a title and a child component.
     List of maps keys:
@@ -219,7 +223,7 @@ Use these exact positional signatures to instantiate components. Do not output p
   - placeholder: The placeholder text for the input field.
   - variant: The type of input field to display. Must be one of: 'longText', 'number', 'shortText', 'obscured'
 • Timeline(items, weight? (static))
-  - items: Array of steps or events in order: [{title, detail?, time?, status?}]. `status` is one of done, current, todo, warning, error; omit it for a plain chronology. `detail` may use Markdown.
+  - items: Array of steps or events in order: [{title, detail?, time?, status?, statusLabel?}]. `status` is one of done, current, todo, warning, error; omit it for a plain chronology. `statusLabel` replaces the status word shown. `detail` may use Markdown.
 • Video(url, posterUrl?, weight? (static))
   - url: A video file (https URL or knowledge-base / conversation path). A YouTube, Bilibili or other video page URL is shown as a link that opens in a new tab.
   - posterUrl: Optional image shown before the video plays.

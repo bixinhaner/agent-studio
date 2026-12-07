@@ -19,6 +19,7 @@ import {
   ChevronRight,
   CircleCheck,
   Copy,
+  Download,
   Info,
   Lightbulb,
   OctagonX,
@@ -36,6 +37,8 @@ import { portalComponentApis } from "./a2ui-catalog";
 import { buildCalculatorModel, evaluateCalculator, formatCalculatorValue } from "./a2ui-formula";
 import { A2uiImageResolverContext, resolveA2uiMediaUrl } from "./a2ui-image-context";
 import { PORTAL_ICONS, portalIcon } from "./a2ui-icons";
+import { useA2uiChrome, type A2uiChrome } from "./a2ui-chrome";
+import { tableToCsv, tableToHtml, tableToTsv } from "./a2ui-table-export";
 import { fixEscapedLineBreaks } from "./a2ui-text";
 import { PORTAL_LIKELIHOODS, type PortalA2uiComponentName } from "./a2ui-portal-components";
 import "./a2ui-components.css";
@@ -143,17 +146,73 @@ function rowCells(row: unknown, columns: string[]): unknown[] {
   return Object.values(values);
 }
 
-function TableView({ props }: RendererProps) {
+/** Copy (pastes as a table into Excel, Sheets or a document) and CSV download for a card table. */
+function TableTools(props: { columns: string[]; rows: unknown[][]; width: number; caption: string }) {
+  const c = useA2uiChrome();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const grid = () => ({ columns: props.columns, rows: props.rows, width: props.width });
+  const copy = async () => {
+    const tsv = tableToTsv(grid());
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/plain": new Blob([tsv], { type: "text/plain" }),
+            "text/html": new Blob([tableToHtml(grid())], { type: "text/html" })
+          })
+        ]);
+      } else {
+        await navigator.clipboard?.writeText(tsv);
+      }
+      setCopied(true);
+    } catch {
+      return;
+    }
+  };
+  const download = () => {
+    const blob = new Blob(["\ufeff", tableToCsv(grid())], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${(props.caption || props.columns[0] || "table").replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 40) || "table"}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return (
+    <div className="a2ui-x-table-tools">
+      <button type="button" className="a2ui-x-link-button" data-lc-event="table_copy" onClick={() => void copy()}>
+        {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+        {copied ? c.copied : c.copyTable}
+      </button>
+      <button type="button" className="a2ui-x-link-button" data-lc-event="table_csv" onClick={download}>
+        <Download size={14} aria-hidden="true" />
+        {c.downloadCsv}
+      </button>
+    </div>
+  );
+}
+
+function TableView({ props, showTools = true }: RendererProps & { showTools?: boolean }) {
+  const c = useA2uiChrome();
   const columns = list(props.columns).map(text);
   const rows = list(props.rows).slice(0, MAX_ROWS).map((row) => rowCells(row, columns));
   const width = Math.max(columns.length, ...rows.map((row) => row.length), 0);
   const highlight = text(props.highlight).trim();
+  const highlightLabel = text(props.highlightLabel).trim();
   const numericColumns = Array.from({ length: width }, (_, index) =>
     rows.length > 0 && rows.every((row) => row[index] === undefined || row[index] === "" || toNumber(row[index]) !== null)
   );
-  if (!width) return <div className="a2ui-x-empty">暂无数据</div>;
+  if (!width) return <div className="a2ui-x-empty">{c.empty}</div>;
   return (
     <figure className="a2ui-x-table">
+      {showTools ? <TableTools columns={columns} rows={rows} width={width} caption={text(props.caption)} /> : null}
       <div className="a2ui-x-table-scroll" tabIndex={0}>
         <table>
           {columns.length ? (
@@ -175,7 +234,15 @@ function TableView({ props }: RendererProps) {
                   {Array.from({ length: width }, (_, index) => (
                     <td key={index} data-numeric={numericColumns[index] || undefined}>
                       <InlineMarkdown value={row[index]} />
-                      {highlighted && index === 0 ? <span className="a2ui-x-pick">推荐</span> : null}
+                      {highlighted && index === 0 ? (
+                        highlightLabel ? (
+                          <span className="a2ui-x-pick">{highlightLabel}</span>
+                        ) : (
+                          <span className="a2ui-x-pick" data-icon-only aria-label={c.recommended}>
+                            <Award size={12} strokeWidth={2.4} aria-hidden="true" />
+                          </span>
+                        )
+                      ) : null}
                     </td>
                   ))}
                 </tr>
@@ -538,16 +605,17 @@ function arcPath(cx: number, cy: number, outer: number, inner: number, start: nu
 }
 
 function PieChart({ data, unit, donut }: { data: ChartData; unit: string; donut: boolean }) {
+  const c = useA2uiChrome();
   const [active, setActive] = useState(-1);
   const series = data.series[0];
   let slices = data.labels.map((label, index) => ({ label, value: Math.max(0, series?.values[index] ?? 0) })).filter((slice) => slice.value > 0);
   if (slices.length > MAX_SLICES) {
     const sorted = [...slices].sort((a, b) => b.value - a.value);
     const rest = sorted.slice(MAX_SLICES - 1).reduce((sum, slice) => sum + slice.value, 0);
-    slices = [...sorted.slice(0, MAX_SLICES - 1), { label: "其他", value: rest }];
+    slices = [...sorted.slice(0, MAX_SLICES - 1), { label: c.other, value: rest }];
   }
   const total = slices.reduce((sum, slice) => sum + slice.value, 0);
-  if (!total) return <div className="a2ui-x-empty">暂无数据</div>;
+  if (!total) return <div className="a2ui-x-empty">{c.empty}</div>;
   const size = 168;
   const outer = size / 2 - 2;
   const inner = donut ? outer * 0.6 : 0;
@@ -581,7 +649,7 @@ function PieChart({ data, unit, donut }: { data: ChartData; unit: string; donut:
               {active >= 0 ? percent(slices[active].value) : formatValue(total, unit)}
             </text>
             <text className="a2ui-x-pie-center-label" x={size / 2} y={size / 2 + 16} textAnchor="middle" fontSize={12}>
-              {active >= 0 ? truncateLabel(slices[active].label, 8) : "合计"}
+              {active >= 0 ? truncateLabel(slices[active].label, 8) : c.total}
             </text>
           </g>
         ) : null}
@@ -604,6 +672,7 @@ function PieChart({ data, unit, donut }: { data: ChartData; unit: string; donut:
 }
 
 function ChartView({ props }: RendererProps) {
+  const c = useA2uiChrome();
   const type = oneOf(props.type, ["bar", "hbar", "line", "area", "pie", "donut"] as const, "bar");
   const data = useMemo(() => normalizeChartData(props.data), [props.data]);
   const unit = text(props.unit);
@@ -617,14 +686,14 @@ function ChartView({ props }: RendererProps) {
       <div className="a2ui-x-chart-head">
         {title ? <figcaption className="a2ui-x-chart-title">{title}</figcaption> : <span />}
         {!empty ? (
-          <button type="button" className="a2ui-x-link-button" aria-pressed={showTable} onClick={() => setShowTable((current) => !current)}>
+          <button type="button" className="a2ui-x-link-button" data-lc-event="chart_data" aria-pressed={showTable} onClick={() => setShowTable((current) => !current)}>
             {showTable ? <ChartColumn size={14} aria-hidden="true" /> : <Table2 size={14} aria-hidden="true" />}
-            {showTable ? "查看图表" : "查看数据"}
+            {showTable ? c.showChart : c.showData}
           </button>
         ) : null}
       </div>
       {empty ? (
-        <div className="a2ui-x-empty">暂无可绘制的数据</div>
+        <div className="a2ui-x-empty">{c.emptyChart}</div>
       ) : showTable ? (
         <TableView
           props={{
@@ -633,6 +702,7 @@ function ChartView({ props }: RendererProps) {
           }}
           buildChild={() => null}
           context={undefined as never}
+          showTools
         />
       ) : pie ? (
         <PieChart data={data} unit={unit} donut={type === "donut"} />
@@ -654,8 +724,8 @@ function ChartView({ props }: RendererProps) {
 
 function deltaDirection(delta: string): "up" | "down" | null {
   const trimmed = delta.trim();
-  if (/^[+↑▲]/.test(trimmed) || /上升|增长|提升/.test(trimmed)) return "up";
-  if (/^[-−↓▼]/.test(trimmed) || /下降|减少|降低/.test(trimmed)) return "down";
+  if (/^[+↑▲]/.test(trimmed) || /上升|增长|提升|\b(up|rise|increase|higher)\b|naik/i.test(trimmed)) return "up";
+  if (/^[-−↓▼]/.test(trimmed) || /下降|减少|降低|\b(down|drop|decrease|lower)\b|turun/i.test(trimmed)) return "down";
   return null;
 }
 
@@ -775,13 +845,9 @@ function CalloutView({ props }: RendererProps) {
 
 const STEP_STATUSES = ["done", "current", "todo", "warning", "error"] as const;
 type StepStatus = (typeof STEP_STATUSES)[number];
-const STEP_LABEL: Record<StepStatus, string> = {
-  done: "已完成",
-  current: "进行中",
-  todo: "待处理",
-  warning: "需注意",
-  error: "失败"
-};
+function stepLabel(c: A2uiChrome, status: StepStatus): string {
+  return { done: c.stepDone, current: c.stepCurrent, todo: c.stepTodo, warning: c.stepWarning, error: c.stepError }[status];
+}
 const STEP_ICON: Partial<Record<StepStatus, LucideIcon>> = {
   done: Check,
   warning: TriangleAlert,
@@ -789,8 +855,9 @@ const STEP_ICON: Partial<Record<StepStatus, LucideIcon>> = {
 };
 
 function TimelineView({ props }: RendererProps) {
+  const c = useA2uiChrome();
   const items = list(props.items).slice(0, 40).map(record);
-  if (!items.length) return <div className="a2ui-x-empty">暂无步骤</div>;
+  if (!items.length) return <div className="a2ui-x-empty">{c.emptySteps}</div>;
   const numbered = items.some((item) => typeof item.status === "string");
   return (
     <ol className="a2ui-x-timeline">
@@ -811,14 +878,14 @@ function TimelineView({ props }: RendererProps) {
                 {status && status !== "todo" && status !== "done" ? (
                   <span className="a2ui-x-badge" data-tone={status === "current" ? "brand" : status === "warning" ? "warning" : "danger"}>
                     <span className="a2ui-x-badge-dot" aria-hidden="true" />
-                    {STEP_LABEL[status]}
+                    {text(item.statusLabel) || stepLabel(c, status)}
                   </span>
                 ) : null}
                 {item.time ? <span className="a2ui-x-timeline-time">{text(item.time)}</span> : null}
               </div>
               {detail ? <BlockMarkdown value={detail} /> : null}
             </div>
-            {status === "done" || status === "todo" ? <span className="a2ui-sr-only">{STEP_LABEL[status]}</span> : null}
+            {status === "done" || status === "todo" ? <span className="a2ui-sr-only">{text(item.statusLabel) || stepLabel(c, status)}</span> : null}
           </li>
         );
       })}
@@ -840,7 +907,8 @@ function keyValueItems(raw: unknown): { label: string; value: unknown }[] {
 function KeyValueView({ props }: RendererProps) {
   const items = keyValueItems(props.items).slice(0, 60);
   const columns = toNumber(props.columns) === 2 ? 2 : 1;
-  if (!items.length) return <div className="a2ui-x-empty">暂无数据</div>;
+  const c = useA2uiChrome();
+  if (!items.length) return <div className="a2ui-x-empty">{c.empty}</div>;
   return (
     <dl className="a2ui-x-kv" data-columns={columns}>
       {items.map((item, index) => (
@@ -856,6 +924,7 @@ function KeyValueView({ props }: RendererProps) {
 }
 
 function CodeBlockView({ props }: RendererProps) {
+  const c = useA2uiChrome();
   const code = text(props.code);
   const language = text(props.language);
   const title = text(props.title);
@@ -869,18 +938,19 @@ function CodeBlockView({ props }: RendererProps) {
     <figure className="a2ui-x-code">
       <div className="a2ui-x-code-head">
         <span className="a2ui-x-code-title">
-          {title || language || "代码"}
+          {title || language || c.code}
           {title && language ? <span className="a2ui-x-code-lang">{language}</span> : null}
         </span>
         <button
           type="button"
           className="a2ui-x-link-button"
+          data-lc-event="code_copy"
           onClick={() => {
             void navigator.clipboard?.writeText(code).then(() => setCopied(true), () => undefined);
           }}
         >
           {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-          {copied ? "已复制" : "复制"}
+          {copied ? c.copied : c.copy}
         </button>
       </div>
       <pre>
@@ -894,7 +964,7 @@ function CollapsibleView({ props, buildChild }: RendererProps) {
   const [open, setOpen] = useState(props.open === true);
   return (
     <details className="a2ui-x-collapsible" open={open} onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}>
-      <summary>
+      <summary data-lc-event={open ? undefined : "collapsible_open"}>
         <ChevronRight className="a2ui-x-collapsible-chevron" size={16} aria-hidden="true" />
         <InlineMarkdown value={props.title} />
       </summary>
@@ -940,7 +1010,7 @@ function SummaryView({ props }: RendererProps) {
 
 // ---------------------------------------------------------------- Compare
 
-type CompareItem = { name: string; tag: string; summary: unknown; specs: { label: string; value: unknown }[]; pros: unknown[]; cons: unknown[] };
+type CompareItem = { name: string; tag: string; badge: string; summary: unknown; specs: { label: string; value: unknown }[]; pros: unknown[]; cons: unknown[] };
 
 function compareItems(raw: unknown): CompareItem[] {
   return list(raw)
@@ -949,6 +1019,7 @@ function compareItems(raw: unknown): CompareItem[] {
     .map((item) => ({
       name: text(item.name ?? item.title ?? item.label),
       tag: text(item.tag),
+      badge: text(item.badge),
       summary: item.summary,
       specs: keyValueItems(item.specs),
       pros: list(item.pros).slice(0, 8),
@@ -958,6 +1029,7 @@ function compareItems(raw: unknown): CompareItem[] {
 }
 
 function CompareView({ props }: RendererProps) {
+  const c = useA2uiChrome();
   const items = useMemo(() => compareItems(props.items), [props.items]);
   const recommend = text(props.recommend).trim();
   const labels = useMemo(() => {
@@ -966,19 +1038,20 @@ function CompareView({ props }: RendererProps) {
     return ordered.slice(0, 16);
   }, [items]);
   const title = text(props.title);
-  if (!items.length) return <div className="a2ui-x-empty">没有可对比的选项</div>;
+  if (!items.length) return <div className="a2ui-x-empty">{c.emptyCompare}</div>;
   return (
     <section className="a2ui-x-compare" style={{ ["--a2ui-compare-count" as string]: items.length }}>
       {title ? <div className="a2ui-x-section-title">{title}</div> : null}
       <div className="a2ui-x-compare-grid" role="list">
         {items.map((item, index) => {
           const recommended = Boolean(recommend) && item.name.trim() === recommend;
+          const badge = item.badge || (recommended ? text(props.recommendLabel).trim() : "");
           return (
-            <article key={`${item.name}-${index}`} className="a2ui-x-compare-item" role="listitem" data-recommended={recommended || undefined} style={{ animationDelay: `${index * 70}ms` }}>
-              {recommended ? (
-                <span className="a2ui-x-compare-ribbon">
-                  <Award size={12} strokeWidth={2.4} aria-hidden="true" />
-                  推荐
+            <article key={`${item.name}-${index}`} className="a2ui-x-compare-item" role="listitem" data-recommended={recommended || undefined} data-badged={badge ? true : undefined} style={{ animationDelay: `${index * 70}ms` }}>
+              {badge || recommended ? (
+                <span className="a2ui-x-compare-ribbon" data-icon-only={badge ? undefined : true} aria-label={badge ? undefined : c.recommended}>
+                  {recommended ? <Award size={12} strokeWidth={2.4} aria-hidden="true" /> : null}
+                  {badge || null}
                 </span>
               ) : null}
               <header className="a2ui-x-compare-head">
@@ -1009,7 +1082,7 @@ function CompareView({ props }: RendererProps) {
                 <ul className="a2ui-x-compare-points">
                   {item.pros.map((point, pointIndex) => (
                     <li key={`p${pointIndex}`} data-kind="pro">
-                      <Check size={14} strokeWidth={2.6} aria-label="优点" />
+                      <Check size={14} strokeWidth={2.6} aria-label={c.pro} />
                       <span>
                         <InlineMarkdown value={point} />
                       </span>
@@ -1017,7 +1090,7 @@ function CompareView({ props }: RendererProps) {
                   ))}
                   {item.cons.map((point, pointIndex) => (
                     <li key={`c${pointIndex}`} data-kind="con">
-                      <X size={14} strokeWidth={2.6} aria-label="缺点" />
+                      <X size={14} strokeWidth={2.6} aria-label={c.con} />
                       <span>
                         <InlineMarkdown value={point} />
                       </span>
@@ -1041,7 +1114,7 @@ function ChecklistView({ props }: RendererProps) {
       list(props.items)
         .slice(0, 30)
         .map((entry) => (typeof entry === "string" ? { title: entry } : record(entry)))
-        .map((entry) => ({ title: entry.title ?? entry.text ?? entry.label, detail: entry.detail, critical: entry.critical === true }))
+        .map((entry) => ({ title: entry.title ?? entry.text ?? entry.label, detail: entry.detail, critical: entry.critical === true, tag: text(entry.tag) }))
         .filter((entry) => text(entry.title)),
     [props.items]
   );
@@ -1050,16 +1123,17 @@ function ChecklistView({ props }: RendererProps) {
   const ratio = items.length ? done / items.length : 0;
   const baseId = useId();
   const title = text(props.title);
+  const c = useA2uiChrome();
   return (
     <section className="a2ui-x-checklist" data-complete={items.length > 0 && done === items.length ? true : undefined}>
       <header className="a2ui-x-checklist-head">
-        <span className="a2ui-x-checklist-title">{title || "检查清单"}</span>
+        <span className="a2ui-x-checklist-title">{title || c.checklist}</span>
         <span className="a2ui-x-checklist-count">
           {done === items.length && items.length ? <CircleCheck size={14} aria-hidden="true" /> : null}
           {done} / {items.length}
         </span>
       </header>
-      <div className="a2ui-x-checklist-track" role="progressbar" aria-label={title || "检查进度"} aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
+      <div className="a2ui-x-checklist-track" role="progressbar" aria-label={title || c.checklistProgress} aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
         <div className="a2ui-x-checklist-fill" style={{ width: `${ratio * 100}%` }} />
       </div>
       <ul className="a2ui-x-checklist-items">
@@ -1070,6 +1144,7 @@ function ChecklistView({ props }: RendererProps) {
               <input
                 id={id}
                 type="checkbox"
+                data-lc-event="checklist_tick"
                 checked={Boolean(checked[index])}
                 onChange={(event) => {
                   const value = event.currentTarget.checked;
@@ -1087,7 +1162,7 @@ function ChecklistView({ props }: RendererProps) {
                 <span className="a2ui-x-checklist-text">
                   <span className="a2ui-x-checklist-item-title">
                     <InlineMarkdown value={item.title} />
-                    {item.critical ? <span className="a2ui-x-checklist-critical">关键</span> : null}
+                    {item.tag || item.critical ? <span className="a2ui-x-checklist-critical">{item.tag || c.critical}</span> : null}
                   </span>
                   {item.detail ? (
                     <span className="a2ui-x-checklist-detail">
@@ -1107,7 +1182,9 @@ function ChecklistView({ props }: RendererProps) {
 // ---------------------------------------------------------------- Diagnosis
 
 type Likelihood = (typeof PORTAL_LIKELIHOODS)[number];
-const LIKELIHOOD_LABEL: Record<Likelihood, string> = { high: "可能性高", medium: "可能性中", low: "可能性低" };
+function likelihoodLabel(c: A2uiChrome, likelihood: Likelihood): string {
+  return { high: c.likelihoodHigh, medium: c.likelihoodMedium, low: c.likelihoodLow }[likelihood];
+}
 
 function DiagnosisView({ props }: RendererProps) {
   const items = useMemo(
@@ -1120,6 +1197,7 @@ function DiagnosisView({ props }: RendererProps) {
           likelihood: oneOf(entry.likelihood, PORTAL_LIKELIHOODS, "medium"),
           check: entry.check,
           fix: entry.fix,
+          likelihoodLabel: text(entry.likelihoodLabel),
           detail: entry.detail
         }))
         .filter((entry) => text(entry.cause)),
@@ -1127,6 +1205,9 @@ function DiagnosisView({ props }: RendererProps) {
   );
   const [open, setOpen] = useState<number | null>(0);
   const title = text(props.title);
+  const c = useA2uiChrome();
+  const checkLabel = text(props.checkLabel) || c.howToCheck;
+  const fixLabel = text(props.fixLabel) || c.howToFix;
   return (
     <section className="a2ui-x-diagnosis">
       {title ? <div className="a2ui-x-section-title">{title}</div> : null}
@@ -1136,18 +1217,18 @@ function DiagnosisView({ props }: RendererProps) {
           const hasBody = Boolean(item.check || item.fix || item.detail);
           return (
             <li key={index} data-likelihood={item.likelihood} data-open={expanded || undefined} style={{ animationDelay: `${index * 60}ms` }}>
-              <button type="button" className="a2ui-x-diagnosis-head" aria-expanded={hasBody ? expanded : undefined} disabled={!hasBody} onClick={() => setOpen(expanded ? null : index)}>
+              <button type="button" className="a2ui-x-diagnosis-head" data-lc-event={expanded ? undefined : "diagnosis_open"} aria-expanded={hasBody ? expanded : undefined} disabled={!hasBody} onClick={() => setOpen(expanded ? null : index)}>
                 <span className="a2ui-x-diagnosis-rank">{index + 1}</span>
                 <span className="a2ui-x-diagnosis-cause">
                   <InlineMarkdown value={item.cause} />
                 </span>
-                <span className="a2ui-x-diagnosis-likelihood" title={LIKELIHOOD_LABEL[item.likelihood]}>
+                <span className="a2ui-x-diagnosis-likelihood" title={item.likelihoodLabel || likelihoodLabel(c, item.likelihood)}>
                   <span className="a2ui-x-diagnosis-bars" aria-hidden="true">
                     <i />
                     <i />
                     <i />
                   </span>
-                  {LIKELIHOOD_LABEL[item.likelihood]}
+                  {item.likelihoodLabel || likelihoodLabel(c, item.likelihood)}
                 </span>
                 {hasBody ? <ChevronRight className="a2ui-x-diagnosis-chevron" size={16} aria-hidden="true" /> : null}
               </button>
@@ -1158,7 +1239,7 @@ function DiagnosisView({ props }: RendererProps) {
                     <div className="a2ui-x-diagnosis-part" data-part="check">
                       <span className="a2ui-x-diagnosis-label">
                         <Search size={13} aria-hidden="true" />
-                        怎么确认
+                        {checkLabel}
                       </span>
                       <BlockMarkdown value={item.check} />
                     </div>
@@ -1167,7 +1248,7 @@ function DiagnosisView({ props }: RendererProps) {
                     <div className="a2ui-x-diagnosis-part" data-part="fix">
                       <span className="a2ui-x-diagnosis-label">
                         <Wrench size={13} aria-hidden="true" />
-                        怎么处理
+                        {fixLabel}
                       </span>
                       <BlockMarkdown value={item.fix} />
                     </div>
@@ -1230,17 +1311,18 @@ function FigureView({ props }: RendererProps) {
   const url = useMemo(() => resolveA2uiMediaUrl(src, "image", resolve), [resolve, src]);
   const [failed, setFailed] = useState(false);
   const [zoomed, setZoomed] = useState(false);
+  const c = useA2uiChrome();
   const showImage = Boolean(url) && !failed;
   return (
     <figure className="a2ui-x-figure" data-zoomed={zoomed || undefined}>
       {showImage ? (
-        <button type="button" className="a2ui-x-figure-frame" aria-label={zoomed ? "收起图片" : "放大图片"} onClick={() => setZoomed((current) => !current)}>
+        <button type="button" className="a2ui-x-figure-frame" aria-label={zoomed ? c.zoomOut : c.zoomIn} data-lc-event={zoomed ? undefined : "image_zoom"} onClick={() => setZoomed((current) => !current)}>
           <img src={url!} alt={caption} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
         </button>
       ) : (
         <div className="a2ui-x-figure-missing">
           <ImageOff size={18} aria-hidden="true" />
-          <span>{resolve || /^https?:/i.test(src) ? "图片无法显示" : "图片在对话中显示"}</span>
+          <span>{resolve || /^https?:/i.test(src) ? c.imageFailed : c.imageInChat}</span>
         </div>
       )}
       {caption ? (
@@ -1289,12 +1371,13 @@ function ImageView({ props }: RendererProps) {
   const [failed, setFailed] = useState(false);
   const variant = oneOf(props.variant, IMAGE_VARIANTS, "mediumFeature");
   const alt = text(props.description);
+  const c = useA2uiChrome();
   if (!url || failed) {
     if (variant === "icon" || variant === "avatar") return <span className="a2ui-x-image-missing" data-variant={variant} aria-label={alt || undefined} />;
     return (
       <div className="a2ui-x-figure-missing" data-variant={variant}>
         <ImageOff size={18} aria-hidden="true" />
-        <span>{alt || "图片无法显示"}</span>
+        <span>{alt || c.imageFailed}</span>
       </div>
     );
   }
@@ -1329,6 +1412,7 @@ function VideoView({ props }: RendererProps) {
   const poster = useMemo(() => resolveA2uiMediaUrl(props.posterUrl, "image", resolve), [props.posterUrl, resolve]);
   const [failed, setFailed] = useState(false);
   const pageHost = url ? videoPageHost(url) : null;
+  const c = useA2uiChrome();
   if (url && pageHost) {
     return (
       <a className="a2ui-x-media-link" href={url} target="_blank" rel="noopener noreferrer">
@@ -1336,7 +1420,7 @@ function VideoView({ props }: RendererProps) {
           <Play size={18} />
         </span>
         <span className="a2ui-x-media-link-body">
-          <span className="a2ui-x-media-link-title">在新窗口播放视频</span>
+          <span className="a2ui-x-media-link-title">{c.playVideo}</span>
           <span className="a2ui-x-media-link-host">{pageHost}</span>
         </span>
         <ExternalLink size={14} aria-hidden="true" />
@@ -1347,7 +1431,7 @@ function VideoView({ props }: RendererProps) {
     return (
       <div className="a2ui-x-figure-missing">
         <VideoOff size={18} aria-hidden="true" />
-        <span>视频无法播放</span>
+        <span>{c.videoFailed}</span>
       </div>
     );
   }
@@ -1359,6 +1443,7 @@ function AudioPlayerView({ props }: RendererProps) {
   const url = useMemo(() => resolveA2uiMediaUrl(props.url, "audio", resolve), [props.url, resolve]);
   const [failed, setFailed] = useState(false);
   const description = text(props.description);
+  const c = useA2uiChrome();
   return (
     <div className="a2ui-x-audio">
       {description ? (
@@ -1371,7 +1456,7 @@ function AudioPlayerView({ props }: RendererProps) {
         <audio src={url} controls preload="metadata" onError={() => setFailed(true)} />
       ) : (
         <div className="a2ui-x-figure-missing">
-          <span>音频无法播放</span>
+          <span>{c.audioFailed}</span>
         </div>
       )}
     </div>
@@ -1394,6 +1479,7 @@ function CalculatorView({ props }: RendererProps) {
   const baseId = useId();
   const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>(560);
   const title = text(props.title);
+  const c = useA2uiChrome();
 
   const sweepData = useMemo(() => {
     const sweep = model.sweep;
@@ -1427,12 +1513,12 @@ function CalculatorView({ props }: RendererProps) {
         <span className="a2ui-x-calc-badge" aria-hidden="true">
           <CalculatorIcon size={16} />
         </span>
-        <span className="a2ui-x-calc-title">{title || "计算器"}</span>
-        <span className="a2ui-x-calc-live">实时计算</span>
+        <span className="a2ui-x-calc-title">{title || c.calculator}</span>
+        <span className="a2ui-x-calc-live">{c.liveCalc}</span>
         {changed ? (
           <button type="button" className="a2ui-x-link-button" onClick={() => { setValues(defaults); setDrafts({}); }}>
             <RotateCcw size={13} aria-hidden="true" />
-            恢复默认
+            {c.reset}
           </button>
         ) : null}
       </header>
@@ -1517,7 +1603,7 @@ function CalculatorView({ props }: RendererProps) {
             </span>
             {output.error ? (
               <span className="a2ui-x-calc-output-hint" role="note">
-                <CircleAlert size={12} aria-hidden="true" /> 公式有误
+                <CircleAlert size={12} aria-hidden="true" /> {c.formulaError}
               </span>
             ) : output.hint ? (
               <span className="a2ui-x-calc-output-hint">
@@ -1530,7 +1616,7 @@ function CalculatorView({ props }: RendererProps) {
       {sweepData ? (
         <figure className="a2ui-x-calc-sweep" ref={chartRef}>
           <figcaption className="a2ui-x-chart-title">
-            {sweepData.output.label} 随 {sweepData.input.label} 变化
+            {c.sweep(sweepData.output.label, sweepData.input.label)}
             {sweepData.output.unit ? `（${sweepData.output.unit}）` : ""}
           </figcaption>
           <CartesianChart data={sweepData.data} type="line" unit={sweepData.output.unit} width={chartWidth} />
@@ -1540,7 +1626,7 @@ function CalculatorView({ props }: RendererProps) {
         <details className="a2ui-x-calc-method">
           <summary>
             <CircleDashed size={13} aria-hidden="true" />
-            计算方法与假设
+            {c.method}
           </summary>
           {props.note ? <BlockMarkdown value={props.note} /> : null}
           <ul className="a2ui-x-calc-formulas">
