@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PortalWorkspaceService } from "./service.js";
+import { buildTaskSearchQuery, cleanSearchSnippet, PortalWorkspaceService } from "./service.js";
 
 const actor = {
   userId: "user-1",
@@ -598,5 +598,104 @@ describe("PortalWorkspaceService.revertChangeSet", () => {
         trashedAt: expect.any(Date)
       }
     });
+  });
+});
+
+describe("PortalWorkspaceService.search", () => {
+  function searchDb(rows: unknown[] = []) {
+    return {
+      userWorkspace: {
+        findUnique: vi.fn().mockResolvedValue({ id: "workspace-1", status: "active" })
+      },
+      workspaceNode: { findMany: vi.fn().mockResolvedValue([]) },
+      $queryRaw: vi.fn().mockResolvedValue(rows)
+    };
+  }
+
+  const taskRow = (overrides: Record<string, unknown>) => ({
+    id: "thread-1",
+    title: "Quarterly quote",
+    status: "active",
+    workspaceFolderId: "folder-1",
+    createdAt: new Date("2026-12-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-12-02T00:00:00.000Z"),
+    matchRole: null,
+    matchText: null,
+    matchClippedStart: null,
+    matchClippedEnd: null,
+    ...overrides
+  });
+
+  it("returns title hits without a snippet and content hits with the first matching message", async () => {
+    const db = searchDb([
+      taskRow({ id: "thread-title" }),
+      taskRow({
+        id: "thread-content",
+        title: "Untitled call",
+        matchRole: "assistant",
+        matchText: "see [price.xlsx](attachment:abc) for the **Quote** total",
+        matchClippedStart: true,
+        matchClippedEnd: false
+      })
+    ]);
+    const service = new PortalWorkspaceService(db as never, {} as never);
+
+    const result = await service.search({ actor, query: "  Quote  " });
+
+    expect(result.tasks).toEqual([
+      expect.objectContaining({ id: "thread-title", title: "Quarterly quote", status: "regular" }),
+      expect.objectContaining({
+        id: "thread-content",
+        match: { role: "assistant", snippet: "see price.xlsx for the Quote total", clippedStart: true, clippedEnd: false }
+      })
+    ]);
+    expect(result.tasks[0]).not.toHaveProperty("match");
+    const query = db.$queryRaw.mock.calls[0][0] as { values: unknown[] };
+    expect(query.values).toContain("quote");
+  });
+
+  it("does not query the database for a blank search", async () => {
+    const db = searchDb();
+    const service = new PortalWorkspaceService(db as never, {} as never);
+    await expect(service.search({ actor, query: "   " })).resolves.toEqual({ nodes: [], tasks: [] });
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe("buildTaskSearchQuery", () => {
+  it("scopes matches to the actor's own non-trashed tasks in the workspace", () => {
+    const query = buildTaskSearchQuery({ actor, workspaceId: "workspace-1", needle: "quote" });
+    const sql = query.text.replace(/\s+/g, " ");
+    // Other users' threads and other workspaces are filtered before messages are read.
+    expect(sql).toMatch(/t\.organization_id = \$1/);
+    expect(sql).toMatch(/t\.security_domain_id IS NOT DISTINCT FROM \$2::text/);
+    expect(sql).toMatch(/t\.user_id = \$3/);
+    expect(sql).toMatch(/t\.user_workspace_id = \$4/);
+    expect(query.values.slice(0, 4)).toEqual(["org-1", "domain-1", "user-1", "workspace-1"]);
+    // Trashed tasks (archived or inside a trashed folder) never match.
+    expect(sql).toContain("t.workspace_trash_batch_id IS NULL");
+    expect(sql).toContain("t.status = 'active'");
+    // Messages only join the scoped threads, and only text parts are searched.
+    expect(sql).toContain("JOIN messages m ON m.thread_id = s.id");
+    expect(sql).toContain("e.value->>'type' = 'text'");
+    expect(sql).toContain("WHERE strpos(lower(coalesce(s.title, '')), $");
+    expect(sql).toMatch(/ORDER BY s\.updated_at DESC LIMIT \$\d+/);
+    expect(query.values.at(-1)).toBe(50);
+  });
+
+  it("matches the null security domain explicitly", () => {
+    const query = buildTaskSearchQuery({
+      actor: { userId: "user-1", organizationId: "org-1" },
+      workspaceId: "workspace-1",
+      needle: "quote"
+    });
+    expect(query.values[1]).toBeNull();
+  });
+});
+
+describe("cleanSearchSnippet", () => {
+  it("keeps the readable part of links and drops markup", () => {
+    expect(cleanSearchSnippet("[core-triage](skill:managed%3Aabc) check\n\n`MAC` <b>failure</b>"))
+      .toBe("core-triage check MAC failure");
   });
 });

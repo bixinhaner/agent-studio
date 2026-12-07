@@ -3249,6 +3249,16 @@
   background: transparent;
   color: inherit;
 }
+:root[data-portal-theme="dark"] .workspace-task-main > span > .workspace-task-snippet {
+  color: var(--portal-text-2);
+}
+:root[data-portal-theme="dark"] .workspace-task-snippet-role {
+  color: var(--portal-text-3);
+}
+:root[data-portal-theme="dark"] .workspace-task-snippet mark {
+  background: color-mix(in srgb, #f59e0b 30%, transparent);
+  color: var(--portal-text-1);
+}
 :root[data-portal-theme="dark"] .workspace-task-folder-badge {
   color: var(--portal-text-2);
 }

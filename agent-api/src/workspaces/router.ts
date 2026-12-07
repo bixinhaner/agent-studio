@@ -69,7 +69,17 @@ function taskOut(task: WorkspaceTaskSummary) {
     file_count: task.fileCount,
     created_at: task.createdAt,
     updated_at: task.updatedAt,
-    ...(task.deleteAt ? { delete_at: task.deleteAt } : {})
+    ...(task.deleteAt ? { delete_at: task.deleteAt } : {}),
+    ...(task.match
+      ? {
+          match: {
+            role: task.match.role,
+            snippet: task.match.snippet,
+            clipped_start: task.match.clippedStart,
+            clipped_end: task.match.clippedEnd
+          }
+        }
+      : {})
   };
 }
 

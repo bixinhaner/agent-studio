@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 
 import { archivedThreadDeleteAt } from "../archived-thread-retention.js";
 import { LocalFsWorkspaceStorage, workspaceObjectChecksum } from "./storage.js";
@@ -65,7 +65,61 @@ export type WorkspaceTaskSummary = {
   updatedAt: string;
   // Trash only: when the archived task and its data are removed for good.
   deleteAt?: string;
+  // Search only: the first message text that matched the query.
+  match?: WorkspaceTaskSearchMatch;
 };
+
+export type WorkspaceTaskSearchMatch = {
+  role: "user" | "assistant";
+  snippet: string;
+  clippedStart: boolean;
+  clippedEnd: boolean;
+};
+
+const SEARCH_QUERY_MAX_CHARS = 200;
+const SEARCH_RESULT_LIMIT = 50;
+const SNIPPET_CHARS_BEFORE = 60;
+const SNIPPET_CHARS_AFTER = 160;
+
+type TaskSearchRow = {
+  id: string;
+  title: string | null;
+  status: string;
+  workspaceFolderId: string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+  matchRole: string | null;
+  matchText: string | null;
+  matchClippedStart: boolean | null;
+  matchClippedEnd: boolean | null;
+};
+
+// Message text keeps attachment/skill links and light markdown; show their readable
+// part only so the snippet reads like the conversation.
+export function cleanSearchSnippet(text: string): string {
+  return text
+    .replace(/\[([^\]]*)\]\((?:attachment|skill|workspace|file):[^)]*\)/g, "$1")
+    .replace(/<\/?[a-zA-Z][^>]*>/g, " ")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function mapTaskSearchRow(row: TaskSearchRow): WorkspaceTaskSummary {
+  const task = mapTask(row);
+  if (row.matchText) {
+    const snippet = cleanSearchSnippet(row.matchText);
+    if (snippet) {
+      task.match = {
+        role: row.matchRole === "assistant" ? "assistant" : "user",
+        snippet,
+        clippedStart: Boolean(row.matchClippedStart),
+        clippedEnd: Boolean(row.matchClippedEnd)
+      };
+    }
+  }
+  return task;
+}
 
 export type WorkspaceFolderTaskSummary = {
   taskCount: number;
@@ -210,6 +264,65 @@ function versionStorageKey(input: {
   checksum: string;
 }): string {
   return `${input.workspaceStorageRootKey}/files/${input.fileId}/v${input.versionNo}-${input.checksum}`;
+}
+
+/**
+ * Tasks whose title or message text contains `needle` (already lower-cased), newest first.
+ *
+ * Scope matches the task lists: the actor's own non-trashed tasks in this workspace.
+ * Messages are reached through threads_user_id_idx + messages(thread_id, position), so
+ * the scan is bounded by one user's history (prod worst case ~5k messages, ~200 ms);
+ * no trigram index is needed. Only `text` parts are searched, not tool calls or data.
+ */
+export function buildTaskSearchQuery(input: {
+  actor: WorkspaceActor;
+  workspaceId: string;
+  needle: string;
+}): Prisma.Sql {
+  const { actor, workspaceId, needle } = input;
+  return Prisma.sql`
+    WITH scoped AS (
+      SELECT t.id, t.title, t.status::text AS status, t.workspace_folder_id, t.created_at, t.updated_at
+      FROM threads t
+      WHERE t.organization_id = ${actor.organizationId}
+        AND t.security_domain_id IS NOT DISTINCT FROM ${actor.securityDomainId ?? null}::text
+        AND t.user_id = ${actor.userId}
+        AND t.user_workspace_id = ${workspaceId}
+        AND t.workspace_trash_batch_id IS NULL
+        AND t.status = 'active'
+    ),
+    hits AS (
+      SELECT DISTINCT ON (m.thread_id)
+        m.thread_id, m.role::text AS role, p.text, strpos(lower(p.text), ${needle}) AS pos
+      FROM scoped s
+      JOIN messages m ON m.thread_id = s.id
+      CROSS JOIN LATERAL (
+        SELECT e.value->>'text' AS text, e.ord
+        FROM jsonb_array_elements(
+          CASE WHEN jsonb_typeof(m.content->'content') = 'array' THEN m.content->'content' ELSE '[]'::jsonb END
+        ) WITH ORDINALITY AS e(value, ord)
+        WHERE e.value->>'type' = 'text'
+      ) p
+      WHERE strpos(lower(p.text), ${needle}) > 0
+      ORDER BY m.thread_id, m.position, m.created_at, p.ord
+    )
+    SELECT
+      s.id,
+      s.title,
+      s.status,
+      s.workspace_folder_id AS "workspaceFolderId",
+      s.created_at AS "createdAt",
+      s.updated_at AS "updatedAt",
+      h.role AS "matchRole",
+      substr(h.text, greatest(h.pos - ${SNIPPET_CHARS_BEFORE}, 1), ${needle.length + SNIPPET_CHARS_AFTER}) AS "matchText",
+      h.pos > ${SNIPPET_CHARS_BEFORE + 1} AS "matchClippedStart",
+      length(h.text) >= greatest(h.pos - ${SNIPPET_CHARS_BEFORE}, 1) + ${needle.length + SNIPPET_CHARS_AFTER} AS "matchClippedEnd"
+    FROM scoped s
+    LEFT JOIN hits h ON h.thread_id = s.id
+    WHERE strpos(lower(coalesce(s.title, '')), ${needle}) > 0 OR h.thread_id IS NOT NULL
+    ORDER BY s.updated_at DESC
+    LIMIT ${SEARCH_RESULT_LIMIT}
+  `;
 }
 
 export class PortalWorkspaceService {
@@ -1217,6 +1330,7 @@ export class PortalWorkspaceService {
     const workspace = await this.getWorkspaceRecord(input.actor);
     const query = input.query.trim();
     if (!query) return { nodes: [], tasks: [] };
+    const needle = query.slice(0, SEARCH_QUERY_MAX_CHARS).toLowerCase();
     const [nodes, tasks] = await Promise.all([
       this.db.workspaceNode.findMany({
         where: {
@@ -1225,32 +1339,17 @@ export class PortalWorkspaceService {
           name: { contains: query, mode: "insensitive" }
         },
         orderBy: { updatedAt: "desc" },
-        take: 50
+        take: SEARCH_RESULT_LIMIT
       }),
-      this.db.thread.findMany({
-        where: {
-          organizationId: input.actor.organizationId,
-          securityDomainId: input.actor.securityDomainId ?? null,
-          userId: input.actor.userId,
-          userWorkspaceId: workspace.id,
-          workspaceTrashBatchId: null,
-          title: { contains: query, mode: "insensitive" }
-        },
-        select: {
-          id: true,
-          title: true,
-          status: true,
-          workspaceFolderId: true,
-          createdAt: true,
-          updatedAt: true
-        },
-        orderBy: { updatedAt: "desc" },
-        take: 50
-      })
+      this.db.$queryRaw<TaskSearchRow[]>(buildTaskSearchQuery({
+        actor: input.actor,
+        workspaceId: workspace.id,
+        needle
+      }))
     ]);
     return {
       nodes: nodes.map((row) => mapWorkspaceNode(row)),
-      tasks: tasks.map(mapTask)
+      tasks: tasks.map(mapTaskSearchRow)
     };
   }
 

@@ -45,6 +45,7 @@ import {
 } from "./WorkspaceRail";
 import { CreateWorkspaceFolderModal } from "./CreateWorkspaceFolderModal";
 import { WorkspaceFolderMoreMenu } from "./WorkspaceFolderMoreMenu";
+import { WorkspaceSearchSnippet } from "./WorkspaceSearchSnippet";
 import { OutputsGallery, OutputTypeTabs, type OutputFilter } from "../roadmap/OutputsGallery";
 
 function fileIconFor(node: PortalWorkspaceNode) {
@@ -740,6 +741,7 @@ export function WorkspaceFolderHome(props: {
                             {formatLocalDate(task.updated_at, locale)}
                             {trashView && task.delete_at ? ` · ${t("workspace.trashDeleteAt", { date: formatLocalDate(task.delete_at, locale) })}` : ""}
                           </small>
+                          {searchView && task.match ? <WorkspaceSearchSnippet match={task.match} query={searchQuery} /> : null}
                         </span>
                         <span className="workspace-task-badges">
                           {showTaskFolder && taskFolderNames.get(task.folder_id || "") ? (

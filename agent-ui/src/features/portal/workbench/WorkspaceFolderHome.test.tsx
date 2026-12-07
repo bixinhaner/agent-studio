@@ -74,6 +74,45 @@ afterEach(() => {
 });
 
 describe("WorkspaceFolderHome", () => {
+  it("shows who said the matching text and marks the query in search results", async () => {
+    const search = vi.fn().mockResolvedValue({
+      nodes: [],
+      tasks: [
+        {
+          ...task,
+          id: "task-content",
+          title: "季度复盘",
+          match: { role: "assistant", snippet: "已整理好报价单，报价有效期 30 天", clipped_start: true, clipped_end: false }
+        },
+        { ...task, id: "task-title", title: "报价跟进" }
+      ]
+    });
+    const { container } = render(
+      <PortalI18nProvider>
+        <WorkspaceFolderHome
+          folderId="folder-1"
+          folderName="01 数据与表格"
+          searchQuery="报价"
+          readOnly
+          onOpenFolder={vi.fn()}
+          onOpenFile={vi.fn()}
+          onOpenTask={vi.fn()}
+          onNewTask={vi.fn()}
+          dataSource={{ ...testDataSource, search }}
+        />
+      </PortalI18nProvider>
+    );
+
+    expect(await screen.findByText("季度复盘")).toBeTruthy();
+    expect(search).toHaveBeenCalledWith("报价");
+    const snippets = container.querySelectorAll(".workspace-task-snippet");
+    // Title-only hits carry no snippet.
+    expect(snippets).toHaveLength(1);
+    expect(snippets[0].querySelector(".workspace-task-snippet-role")?.textContent).toBe("助手");
+    expect(snippets[0].querySelector(".workspace-task-snippet-text")?.textContent).toBe("…已整理好报价单，报价有效期 30 天");
+    expect(Array.from(snippets[0].querySelectorAll("mark")).map((mark) => mark.textContent)).toEqual(["报价", "报价"]);
+  });
+
   it("shows tasks by default and preserves the existing file list under the Files tab", async () => {
     render(
       <PortalI18nProvider>

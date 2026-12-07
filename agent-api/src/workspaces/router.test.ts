@@ -124,6 +124,30 @@ describe("createPortalWorkspaceRouter", () => {
     expect(JSON.stringify(response.body)).not.toContain("/var/");
   });
 
+  it("returns the message snippet for tasks found by their content", async () => {
+    const { app, service } = createTestApp({
+      search: vi.fn().mockResolvedValue({
+        nodes: [],
+        tasks: [{
+          id: "thread-1",
+          title: "Quote follow-up",
+          status: "regular",
+          folderId: "folder-1",
+          fileCount: 0,
+          createdAt: "2026-07-27T00:00:00.000Z",
+          updatedAt: "2026-07-27T00:00:00.000Z",
+          match: { role: "assistant", snippet: "the price list is ready", clippedStart: true, clippedEnd: false }
+        }]
+      })
+    });
+    const response = await request(app).get("/api/portal/workspace/search?q=price").expect(200);
+    expect(service.search).toHaveBeenCalledWith({ actor, query: "price" });
+    expect(response.body.tasks[0]).toMatchObject({
+      id: "thread-1",
+      match: { role: "assistant", snippet: "the price list is ready", clipped_start: true, clipped_end: false }
+    });
+  });
+
   it("passes the all-parents trash query to the service", async () => {
     const { app, service } = createTestApp();
     await request(app).get("/api/portal/workspace/nodes?state=trashed&all=1").expect(200);

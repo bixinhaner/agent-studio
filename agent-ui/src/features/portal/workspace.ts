@@ -56,6 +56,15 @@ export type PortalWorkspaceTask = {
   updated_at: string;
   // Trash only: when the task is permanently deleted.
   delete_at?: string | null;
+  // Search only: the first message text that contains the query.
+  match?: PortalWorkspaceTaskMatch;
+};
+
+export type PortalWorkspaceTaskMatch = {
+  role: "user" | "assistant";
+  snippet: string;
+  clipped_start: boolean;
+  clipped_end: boolean;
 };
 
 export type PortalWorkspaceFolderTaskSummary = {
