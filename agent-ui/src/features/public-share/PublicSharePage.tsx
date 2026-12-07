@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import { inlineReferencePlainText } from "../portal/inline-references";
@@ -15,6 +15,7 @@ import {
 } from "../markdown/markdown-rendering";
 import { stripAssistantControlDirectives } from "../markdown/control-directives";
 import { A2uiBlock } from "../a2ui/A2uiBlock";
+import type { A2uiImageResolver } from "../a2ui/a2ui-image-context";
 import { expandA2uiBlocks, extractA2uiCodeFromPreChildren } from "../a2ui/a2ui-markdown";
 import { parseCodexFileCitationHref, projectCodexFileCitations } from "../markdown/file-citations";
 import { normalizeLatexDelimiters } from "../markdown/latex-delimiters";
@@ -64,6 +65,8 @@ function isHttpUrl(value: string | undefined): value is string {
 
 const RAW_KNOWLEDGE_SET_IMAGE_DESTINATION_PATTERN =
   /(!\[[^\]\n]*\]\()(?!(?:<|https?:|data:|blob:|\/public-api\/))(\/usr\/local\/agent-studio\/data\/knowledge-sets\/Docs\/.*?\.(?:png|jpe?g|gif|webp|bmp|svg|avif))(\))/giu;
+
+const PUBLIC_SHARE_DOCS_FILE = /^\/usr\/local\/agent-studio\/data\/knowledge-sets\/Docs\/.+\.(?:png|jpe?g|gif|webp|bmp|svg|avif|mp4|webm|mov|m4v|mp3|wav|m4a|ogg)$/iu;
 
 function publicShareImageUrl(token: string, imagePath: string): string {
   const query = new URLSearchParams({ path: imagePath });
@@ -192,8 +195,13 @@ function PublicShareMarkdownImage(props: {
   );
 }
 
-function PublicShareMarkdown(props: { text: string; token: string; className?: string }) {
+export function PublicShareMarkdown(props: { text: string; token: string; className?: string }) {
   const processedText = useMemo(() => preprocessPublicShareMarkdown(props.text, props.token), [props.text, props.token]);
+  // Card media loads only what a Markdown image on this page could: knowledge-base Docs files.
+  const resolveCardMedia = useCallback<A2uiImageResolver>(
+    (src) => (props.token.trim() && PUBLIC_SHARE_DOCS_FILE.test(src.trim()) ? publicShareImageUrl(props.token, src.trim()) : null),
+    [props.token]
+  );
   return (
     <div className={props.className ? `public-share-markdown ${props.className}` : "public-share-markdown"}>
       <ReactMarkdown
@@ -219,7 +227,7 @@ function PublicShareMarkdown(props: { text: string; token: string; className?: s
             ),
           pre: ({ className, children, ...rest }) => {
             const a2ui = extractA2uiCodeFromPreChildren(children);
-            if (a2ui) return <A2uiBlock code={a2ui.code} complete={a2ui.complete} mode="readonly" />;
+            if (a2ui) return <A2uiBlock code={a2ui.code} complete={a2ui.complete} mode="readonly" resolveImage={resolveCardMedia} />;
             const mermaidCode = extractMermaidCodeFromPreChildren(children);
             if (mermaidCode) return <MarkdownMermaidBlock code={mermaidCode} />;
             return <pre className={className ? `aui-md-pre ${className}` : "aui-md-pre"} {...rest}>{children}</pre>;

@@ -5,8 +5,9 @@ export type A2uiMediaKind = "image" | "video" | "audio";
 /**
  * Turns a media source that is a knowledge-base or conversation file path (as
  * the model would write in a Markdown image) into a URL the browser may load.
- * Returns null when the path cannot be shown. Without a provider (admin
- * record, public share) such paths are not shown; web URLs never need it.
+ * Returns null when the path cannot be shown. Each surface (portal, admin
+ * record, public share) passes the rules its Markdown images follow; web URLs
+ * never need it.
  */
 export type A2uiImageResolver = (src: string, kind: A2uiMediaKind) => string | null;
 

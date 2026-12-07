@@ -25,7 +25,7 @@ import {
   Trash2,
   UserRound
 } from "lucide-react";
-import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import type { UrlTransform } from "react-markdown";
 import { useModelLabel } from "../../lib/use-model-labels";
@@ -52,6 +52,7 @@ import {
 } from "../markdown/markdown-rendering";
 import { expandAssistantControlDirectives, stripAssistantControlDirectives } from "../markdown/control-directives";
 import { A2uiBlock } from "../a2ui/A2uiBlock";
+import type { A2uiImageResolver } from "../a2ui/a2ui-image-context";
 import { expandA2uiBlocks, extractA2uiCodeFromPreChildren } from "../a2ui/a2ui-markdown";
 import { InlineVisualization, resolveInlineVisualizationFile } from "../inline-visualization/InlineVisualization";
 import { parseCodexFileCitationHref, projectCodexFileCitations } from "../markdown/file-citations";
@@ -1107,6 +1108,11 @@ export function ConversationAuditMarkdown(props: {
     () => preprocessConversationAuditMarkdown(props.text, { inlineVisualizations }),
     [props.text, inlineVisualizations]
   );
+  // Card media (Figure, Image, Video, Audio) loads the same files a Markdown image here would.
+  const resolveCardMedia = useCallback<A2uiImageResolver>(
+    (src) => resolveConversationAuditFileTarget(src, { threadId: props.threadId, workspace: props.workspace })?.contentUrl ?? null,
+    [props.threadId, props.workspace]
+  );
   return (
     <div className={props.className ? `conversation-audit-markdown ${props.className}` : "conversation-audit-markdown"}>
       <ReactMarkdown
@@ -1116,7 +1122,7 @@ export function ConversationAuditMarkdown(props: {
         components={{
           pre: ({ children, ...rest }) => {
             const a2ui = extractA2uiCodeFromPreChildren(children);
-            if (a2ui) return <A2uiBlock code={a2ui.code} complete={a2ui.complete} mode="readonly" showErrorDetail />;
+            if (a2ui) return <A2uiBlock code={a2ui.code} complete={a2ui.complete} mode="readonly" showErrorDetail resolveImage={resolveCardMedia} />;
             const mermaidCode = extractMermaidCodeFromPreChildren(children);
             if (mermaidCode) return <MarkdownMermaidBlock code={mermaidCode} />;
             return <pre {...rest}>{children}</pre>;
