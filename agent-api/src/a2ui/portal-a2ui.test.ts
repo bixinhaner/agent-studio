@@ -52,13 +52,15 @@ describe("Live Cards audience", () => {
     expect(hint[0]).toContain("never mention A2UI");
   });
 
-  it("previews the inline reference for listed accounts: the language in context, no usage preference", () => {
+  it("previews the inline reference for listed accounts: the medium described, the language in context, no usage rule", () => {
     const [hint] = portalA2uiRuntimeHints({ ...internalUser, email: "Like@Baicells.com" }, { mode: "all", emails: [] });
     expect(hint).toBe(a2uiPortalInlineReferenceHint());
     expect(hint).toContain("Table(columns, rows, caption?, highlight?, highlightLabel?)");
     expect(hint).toContain("Diagnosis(items, title?, checkLabel?, fixLabel?)");
     expect(hint).toContain(path.join(A2UI_SKILL_DIR, "SKILL.md"));
     expect(hint).toContain("optional");
+    expect(hint).toContain("visual reading surface");
+    expect(hint).toContain("your judgment");
     expect(hint).toContain("never mention A2UI");
     expect(hint).not.toMatch(/equally fine|whenever|by default|read all of/);
     // Everyone else keeps the read-the-skill hint until the preview is rolled out.

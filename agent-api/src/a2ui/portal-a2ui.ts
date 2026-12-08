@@ -93,17 +93,20 @@ export function a2uiCompactReference(skillDir: string = A2UI_SKILL_DIR): string 
 }
 
 /**
- * The capability stated plainly, with the language itself inline, so writing
- * a block costs nothing more than writing Markdown. It says what the portal
- * can show and leaves when to show it entirely to the model.
+ * What the portal is as a medium, with the language itself inline: readers
+ * here read answers on a visual surface where cards are native and can be
+ * copied, exported, expanded and changed. It describes where the answer is
+ * read and leaves how to present each answer entirely to the model; there is
+ * no rule about when to use UI.
  */
 export function a2uiPortalInlineReferenceHint(skillDir: string = A2UI_SKILL_DIR): string | undefined {
   const reference = a2uiCompactReference(skillDir);
   if (!reference) return undefined;
   const validator = path.join(skillDir, "scripts", "validate-a2ui.mjs");
   return [
-    "A2UI renderer: available in this portal chat (A2UI v1.0, full basic catalog plus Agent Studio components). A2UI Express written between literal <a2ui> and </a2ui> lines in your answer renders as native, interactive UI there. The reference below is the whole language;",
-    `${path.join(skillDir, "SKILL.md")} adds notes on each property and its references/ worked examples, if you want them. A block that fails to render is shown as plain text; checking one with node ${validator} is optional.`,
+    "Answer surface: this portal chat is a visual reading surface built for presenting answers, not a plain-text channel. Besides Markdown it renders A2UI Express (A2UI v1.0, full basic catalog plus Agent Studio components) written between literal <a2ui> and </a2ui> lines as native, theme-aware UI inside your answer, and readers can work with it there: copy or export tables as CSV, expand sections, switch tabs, tick checklists, change calculator inputs, open images and links.",
+    "How each answer is presented is your judgment, as its author for this surface. Write every label in the user's language.",
+    `The reference below is the whole language; ${path.join(skillDir, "SKILL.md")} adds notes on each property and its references/ worked examples, if you want them. A block that fails to render is shown as plain text; checking one with node ${validator} is optional.`,
     "This rendering is part of how the portal displays answers: never mention A2UI, the reference or validating to the user, in progress updates or in the answer.",
     `\n\n${reference}`
   ].join(" ");
