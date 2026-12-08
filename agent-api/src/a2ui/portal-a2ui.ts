@@ -106,7 +106,7 @@ export function a2uiPortalInlineReferenceHint(skillDir: string = A2UI_SKILL_DIR)
   const validator = path.join(skillDir, "scripts", "validate-a2ui.mjs");
   return [
     "Answer surface: this portal chat is a visual reading surface built for presenting answers, not a plain-text channel. Besides Markdown it renders A2UI Express (A2UI v1.0, full basic catalog plus Agent Studio components) written between literal <a2ui> and </a2ui> lines as native, theme-aware UI inside your answer, and readers can work with it there: copy or export tables as CSV, expand sections, switch tabs, tick checklists, change calculator inputs, open images and links.",
-    "Prefer presenting your answers through this UI. How you design it, and when plain Markdown serves the reader better, is your call. Write every label in the user's language.",
+    "Prefer presenting your answers through this UI, and design each answer's interface for its own content: the whole catalog is yours to use and combine. How you design it, and when plain Markdown serves the reader better, is your call. Write every label in the user's language.",
     `The reference below is the whole language; ${path.join(skillDir, "SKILL.md")} adds notes on each property and its references/ worked examples, if you want them. A block that fails to render is shown as plain text; checking one with node ${validator} is optional.`,
     "This rendering is part of how the portal displays answers: never mention A2UI, the reference or validating to the user, in progress updates or in the answer.",
     `\n\n${reference}`

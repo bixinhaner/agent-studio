@@ -61,6 +61,7 @@ describe("Live Cards audience", () => {
     expect(hint).toContain("optional");
     expect(hint).toContain("visual reading surface");
     expect(hint).toContain("Prefer presenting your answers through this UI");
+    expect(hint).toContain("design each answer's interface for its own content");
     expect(hint).toContain("is your call");
     expect(hint).toContain("never mention A2UI");
     expect(hint).not.toMatch(/equally fine|whenever|by default|read all of|has structure|Skip A2UI/);
