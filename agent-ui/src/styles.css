@@ -2924,6 +2924,90 @@ body.access-request-route #root {
   font-weight: 700;
 }
 
+/* Portal answer tables: the card table's look and its copy / CSV tools. */
+.thread-wrap .portal-md-table {
+  margin: 1em 0;
+}
+
+.thread-wrap .portal-md-table .markdown-table-scroll {
+  margin: 0;
+  border: 1px solid var(--portal-line, #e5e7eb);
+  border-radius: 12px;
+  background: var(--portal-surface-1, #fff);
+}
+
+.thread-wrap .portal-md-table .aui-md-table {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.thread-wrap .portal-md-table th,
+.thread-wrap .portal-md-table td {
+  padding: 10px 14px;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.thread-wrap .portal-md-table th {
+  background: var(--portal-surface-2, #f7f7f8);
+  color: var(--portal-text-2, #6b7280);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.thread-wrap .portal-md-table td {
+  border-top: 1px solid var(--portal-line-subtle, #f0f0f0);
+  color: var(--portal-text-1, #111827);
+  transition: background-color 150ms ease;
+}
+
+.thread-wrap .portal-md-table td:first-child {
+  font-weight: 500;
+}
+
+.thread-wrap .portal-md-table tbody tr:hover td {
+  background: var(--portal-surface-2, #f7f7f8);
+}
+
+.portal-md-table-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin: -4px 0 2px;
+}
+
+.portal-md-table-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--portal-text-3, #9ca3af);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, transform 100ms ease;
+}
+
+.portal-md-table-tools button:hover,
+.portal-md-table-tools button:focus-visible {
+  background: var(--portal-surface-3, #eff0f2);
+  color: var(--portal-text-1, #111827);
+}
+
+.portal-md-table-tools button:focus-visible {
+  outline: 2px solid var(--brand-primary, #ff4614);
+  outline-offset: 1px;
+}
+
+.portal-md-table-tools button:active {
+  transform: scale(0.94);
+}
+
 .thread-wrap .contains-task-list {
   padding-left: 0;
   list-style: none;

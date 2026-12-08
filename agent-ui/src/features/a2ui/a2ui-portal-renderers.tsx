@@ -38,7 +38,7 @@ import { buildCalculatorModel, evaluateCalculator, formatCalculatorValue } from 
 import { A2uiImageResolverContext, resolveA2uiMediaUrl } from "./a2ui-image-context";
 import { PORTAL_ICONS, portalIcon } from "./a2ui-icons";
 import { useA2uiChrome, type A2uiChrome } from "./a2ui-chrome";
-import { tableToCsv, tableToHtml, tableToTsv } from "./a2ui-table-export";
+import { copyTableToClipboard, downloadTableCsv } from "./a2ui-table-export";
 import { fixEscapedLineBreaks } from "./a2ui-text";
 import { PORTAL_LIKELIHOODS, type PortalA2uiComponentName } from "./a2ui-portal-components";
 import "./a2ui-components.css";
@@ -157,34 +157,9 @@ function TableTools(props: { columns: string[]; rows: unknown[][]; width: number
   }, [copied]);
   const grid = () => ({ columns: props.columns, rows: props.rows, width: props.width });
   const copy = async () => {
-    const tsv = tableToTsv(grid());
-    try {
-      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            "text/plain": new Blob([tsv], { type: "text/plain" }),
-            "text/html": new Blob([tableToHtml(grid())], { type: "text/html" })
-          })
-        ]);
-      } else {
-        await navigator.clipboard?.writeText(tsv);
-      }
-      setCopied(true);
-    } catch {
-      return;
-    }
+    if (await copyTableToClipboard(grid())) setCopied(true);
   };
-  const download = () => {
-    const blob = new Blob(["\ufeff", tableToCsv(grid())], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${(props.caption || props.columns[0] || "table").replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 40) || "table"}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  const download = () => downloadTableCsv(grid(), props.caption || props.columns[0] || "table");
   return (
     <div className="a2ui-x-table-tools">
       <button type="button" className="a2ui-x-link-button" data-lc-event="table_copy" onClick={() => void copy()}>

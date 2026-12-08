@@ -741,6 +741,39 @@
   background: #121c26;
   color: #d7dbe3;
 }
+:root[data-portal-theme="dark"] .thread-wrap .portal-md-table .markdown-table-scroll {
+  border: 1px solid var(--portal-line, var(--portal-line));
+  background: var(--portal-surface-1, var(--portal-surface-1));
+}
+:root[data-portal-theme="dark"] .thread-wrap .portal-md-table th,
+:root[data-portal-theme="dark"] .thread-wrap .portal-md-table td {
+  border-right: 0;
+  border-bottom: 0;
+}
+:root[data-portal-theme="dark"] .thread-wrap .portal-md-table th {
+  background: var(--portal-surface-2, var(--portal-surface-2));
+  color: var(--portal-text-2, var(--portal-text-2));
+}
+:root[data-portal-theme="dark"] .thread-wrap .portal-md-table td {
+  border-top: 1px solid var(--portal-line-subtle, var(--portal-line-subtle));
+  color: var(--portal-text-1, #d7dbe3);
+}
+:root[data-portal-theme="dark"] .thread-wrap .portal-md-table tbody tr:hover td {
+  background: var(--portal-surface-2, var(--portal-surface-2));
+}
+:root[data-portal-theme="dark"] .portal-md-table-tools button {
+  border: 0;
+  background: transparent;
+  color: var(--portal-text-3, #9ca3af);
+}
+:root[data-portal-theme="dark"] .portal-md-table-tools button:hover,
+:root[data-portal-theme="dark"] .portal-md-table-tools button:focus-visible {
+  background: var(--portal-surface-3, var(--portal-surface-3));
+  color: var(--portal-text-1, #d7dbe3);
+}
+:root[data-portal-theme="dark"] .portal-md-table-tools button:focus-visible {
+  outline: 2px solid var(--brand-primary, #ff3600);
+}
 :root[data-portal-theme="dark"] .markdown-mermaid-block {
   border: 1px solid var(--portal-line);
   background: var(--portal-surface-1);

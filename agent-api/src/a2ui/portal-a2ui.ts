@@ -76,9 +76,52 @@ export function a2uiPortalRuntimeHint(skillDir: string = A2UI_SKILL_DIR): string
   ].join(" ");
 }
 
+const compactReferenceCache = new Map<string, string>();
+
+/** references/a2ui-compact.md: the whole language on one page (about 2k tokens), generated with SKILL.md. */
+export function a2uiCompactReference(skillDir: string = A2UI_SKILL_DIR): string | undefined {
+  const file = path.join(skillDir, "references", "a2ui-compact.md");
+  if (compactReferenceCache.has(file)) return compactReferenceCache.get(file) || undefined;
+  let text = "";
+  try {
+    text = fs.readFileSync(file, "utf8").trim();
+  } catch {
+    // fall back to the read-the-skill hint
+  }
+  compactReferenceCache.set(file, text);
+  return text || undefined;
+}
+
+/**
+ * The capability stated plainly, with the language itself inline, so writing
+ * a block costs nothing more than writing Markdown. It says what the portal
+ * can show and leaves when to show it entirely to the model.
+ */
+export function a2uiPortalInlineReferenceHint(skillDir: string = A2UI_SKILL_DIR): string | undefined {
+  const reference = a2uiCompactReference(skillDir);
+  if (!reference) return undefined;
+  const validator = path.join(skillDir, "scripts", "validate-a2ui.mjs");
+  return [
+    "A2UI renderer: available in this portal chat (A2UI v1.0, full basic catalog plus Agent Studio components). A2UI Express written between literal <a2ui> and </a2ui> lines in your answer renders as native, interactive UI there. The reference below is the whole language;",
+    `${path.join(skillDir, "SKILL.md")} adds notes on each property and its references/ worked examples, if you want them. A block that fails to render is shown as plain text; checking one with node ${validator} is optional.`,
+    "This rendering is part of how the portal displays answers: never mention A2UI, the reference or validating to the user, in progress updates or in the answer.",
+    `\n\n${reference}`
+  ].join(" ");
+}
+
+/**
+ * Preview of the inline-reference hint, before it replaces the read-the-skill
+ * hint for everyone: the accounts listed here get it, everyone else with Live
+ * Cards keeps the current hint.
+ */
+const INLINE_REFERENCE_PREVIEW_EMAILS = new Set(["like@baicells.com"]);
+
 /** Hidden runtime hints for one portal turn: empty unless Live Cards is on for the actor. */
 export function portalA2uiRuntimeHints(actor: LiveCardsActor, settings: SystemSettingsLiveCards): string[] {
-  return isLiveCardsEnabledFor(settings, actor) ? [a2uiPortalRuntimeHint()] : [];
+  if (!isLiveCardsEnabledFor(settings, actor)) return [];
+  const email = actor.email?.trim().toLowerCase();
+  const inline = email && INLINE_REFERENCE_PREVIEW_EMAILS.has(email) ? a2uiPortalInlineReferenceHint() : undefined;
+  return [inline ?? a2uiPortalRuntimeHint()];
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {

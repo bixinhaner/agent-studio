@@ -234,46 +234,63 @@ function dataShape(text: string): string | undefined {
  * compact list, so the agent never needs a lookup before writing a block.
  * Choices already shown after the signature are not repeated in the notes.
  */
-function contractReference(contract: string): string {
-  const head = contract.slice(0, contract.indexOf("## Positional Component Signatures")).trim();
-  const entries = (heading: string) => {
-    const start = contract.indexOf(heading);
-    if (start < 0) return [];
-    const next = contract.indexOf("\n## ", start + heading.length);
-    const section = contract.slice(start, next < 0 ? undefined : next);
-    return section.split("\n• ").slice(1).map((entry) => entry.split("\n"));
-  };
-  const componentLines = entries("## Positional Component Signatures").map(([signature, ...notes]) => {
-    const extras: string[] = [];
-    const details: string[] = [];
-    notes.forEach((note, index) => {
-      const match = /^ {2}- ([A-Za-z]+): (.*)$/.exec(note);
-      if (!match || match[1] === "Description") return;
-      const [, prop, text] = match;
-      const keys: string[] = [];
-      if (/List of maps keys:/.test(notes[index + 1] ?? "")) {
-        for (const line of notes.slice(index + 2)) {
-          const key = /^ {4}\* ([A-Za-z]+) -/.exec(line);
-          if (!key) break;
-          keys.push(key[1]);
+type ComponentEntry = { signature: string; extras: string[]; shapes: string[]; details: string[] };
+
+function contractSection(contract: string, heading: string): string {
+  const start = contract.indexOf(heading);
+  if (start < 0) return "";
+  const next = contract.indexOf("\n## ", start + heading.length);
+  return contract.slice(start, next < 0 ? undefined : next);
+}
+
+/** Each component's signature, allowed values, data shapes and property notes. */
+function componentEntries(contract: string): ComponentEntry[] {
+  const section = contractSection(contract, "## Positional Component Signatures");
+  return section
+    .split("\n• ")
+    .slice(1)
+    .map((entry) => entry.split("\n"))
+    .map(([signature, ...notes]) => {
+      const extras: string[] = [];
+      const shapes: string[] = [];
+      const details: string[] = [];
+      notes.forEach((note, index) => {
+        const match = /^ {2}- ([A-Za-z]+): (.*)$/.exec(note);
+        if (!match || match[1] === "Description") return;
+        const [, prop, text] = match;
+        const keys: string[] = [];
+        if (/List of maps keys:/.test(notes[index + 1] ?? "")) {
+          for (const line of notes.slice(index + 2)) {
+            const key = /^ {4}\* ([A-Za-z]+) -/.exec(line);
+            if (!key) break;
+            keys.push(key[1]);
+          }
         }
-      }
-      const choices = /Must be one of: (.*)$/.exec(text);
-      const shape = dataShape(text);
-      if (choices) extras.push(`${prop}: ${choices[1].replace(/'/g, "").split(", ").join("|")}`);
-      else if (!shape && keys.length) extras.push(`${prop}: [{${keys.join(", ")}}]`);
-      const prose = text.replace(/\s*Must be one of: .*$/, "").trim();
-      if (prose && prose !== "List of maps keys:") details.push(`  - ${prop}: ${prose}`);
+        const choices = /Must be one of: (.*)$/.exec(text);
+        const shape = dataShape(text);
+        if (choices) extras.push(`${prop}: ${choices[1].replace(/'/g, "").split(", ").join("|")}`);
+        else if (!shape && keys.length) extras.push(`${prop}: [{${keys.join(", ")}}]`);
+        const icons = /^The icon: one of (.*?) \(/.exec(text);
+        if (icons) shapes.push(`${prop}: ${icons[1].split(", ").join("|")} (or {svgPath: "…"})`);
+        else if (shape && !choices) shapes.push(`${prop}: ${/^Array of \{/.test(text) ? `[${shape}]` : shape}`);
+        const prose = text.replace(/\s*Must be one of: .*$/, "").trim();
+        if (prose && prose !== "List of maps keys:") details.push(`  - ${prop}: ${prose}`);
+      });
+      return { signature: signature.replace(/, weight\? \(static\)/, ""), extras, shapes, details };
     });
-    const clean = signature.replace(/, weight\? \(static\)/, "");
-    return [`• ${clean}${extras.length ? ` — ${extras.join(" · ")}` : ""}`, ...details].join("\n");
-  });
-  const functionStart = contract.indexOf("## Positional Function Signatures");
-  const functionEnd = contract.indexOf("\n## ", functionStart + 10);
-  const functions = contract
-    .slice(functionStart, functionEnd < 0 ? undefined : functionEnd)
+}
+
+function contractFunctions(contract: string): string {
+  return contractSection(contract, "## Positional Function Signatures")
     .replace("## Positional Function Signatures\n\nUse these exact positional signatures to instantiate check rules or logic functions:\n", "")
     .trim();
+}
+
+function contractReference(contract: string): string {
+  const head = contract.slice(0, contract.indexOf("## Positional Component Signatures")).trim();
+  const componentLines = componentEntries(contract).map(({ signature, extras, details }) =>
+    [`• ${signature}${extras.length ? ` — ${extras.join(" · ")}` : ""}`, ...details].join("\n")
+  );
   return `${head}
 
 ## Components
@@ -284,7 +301,51 @@ ${componentLines.join("\n")}
 
 ## Functions
 
-${functions}`;
+${contractFunctions(contract)}`;
+}
+
+/**
+ * The whole language on one page — syntax, writing rules, every component's
+ * signature with its allowed values and data shapes, every function — small
+ * enough to sit in the turn's context, so a block can be written without
+ * reading SKILL.md first. SKILL.md keeps the property notes and the
+ * references keep worked examples.
+ */
+export function buildA2uiCompactReference(): string {
+  const contract = fullContract();
+  // Shapes the generated notes state in prose rather than as a literal.
+  const prose: Record<string, string[]> = {
+    Table: ['columns: ["…"]', "rows: [[cell, …], …] (strings or numbers)"],
+    Metric: ["trend: [numbers, oldest first]"],
+    Summary: ['tags: ["…"]'],
+    Modal: ["trigger, content: component variables"]
+  };
+  const components = componentEntries(contract).map(({ signature, extras, shapes }) => {
+    const name = signature.slice(0, signature.indexOf("("));
+    const after = [...extras, ...shapes, ...(prose[name] ?? [])];
+    return `• ${signature}${after.length ? ` — ${after.join(" · ")}` : ""}`;
+  });
+  const functions = contractFunctions(contract)
+    .split("\n")
+    .filter((line) => line.startsWith("• "))
+    .map((line) => line.slice(2));
+  return `A2UI Express, compact reference. A block is the text between literal \`<a2ui>\` and \`</a2ui>\` lines in your Markdown answer (not inside a code fence).
+
+Syntax
+- Start with \`surface("short-unique-id")\`, assign components to variables, and set \`root\`; components also nest inline: \`root = Card(Column([Text("…"), Table(["A", "B"], [["1", "2"]])]))\`.
+- Arguments are positional or keyword (\`title="…"\`), \`_\` skips a positional one. Strings "…" (\`\\n\` breaks a line) or raw r"""…"""; numbers; true/false; null; lists [a, b]; maps {key: value} — quote keys that are not plain identifiers: {label: "雅加达", "4G": 120}.
+- Data model: \`$/rows = [...]\` sets a value, \`$/rows\` binds to it; \`_template($/items, item)\` repeats \`item\` per element, which reads its fields as \`$field\` and itself as \`$\`. \`(static)\` arguments take literals only.
+- \`Event("name", {key: $/path}, userMessage="…")\` drafts a message into the user's box (never sent automatically); \`openUrl("https://…")\` opens a page. Input checks: \`checks=[?required, ?regex("^[0-9]+$", "message")]\`.
+- Each block is self-contained: set every value it binds; a block cannot update one from an earlier reply.
+- Inline Markdown (**bold**, [links](…), \`code\`) renders only in: ${markdownPropertySummary()}. Other text shows as typed.
+- Media and links: https URLs, or knowledge-base / conversation file paths exactly as in a Markdown image.
+- Real data only; every label, badge and status is your own words in the user's language.
+
+Components (signature — allowed values · data shapes; every component also takes weight= in a Row or Column)
+${components.join("\n")}
+
+Functions: ${functions.join("; ")}
+`;
 }
 
 /** references/a2ui-techniques.md: the composition techniques with their worked examples. */

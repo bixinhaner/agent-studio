@@ -9,7 +9,7 @@ import { compileA2uiBlock } from "./a2ui-compiler";
 import { buildA2uiGalleryMarkdown } from "./a2ui-gallery";
 import { splitA2uiBlocks } from "./a2ui-markdown";
 import { PORTAL_A2UI_COMPONENT_NAMES } from "./a2ui-portal-components";
-import { A2UI_SKILL_EXAMPLES, A2UI_SKILL_TECHNIQUES, buildA2uiContractMarkdown, buildA2uiPatternsMarkdown, buildA2uiSkillMarkdown, buildA2uiTechniquesMarkdown } from "./a2ui-skill";
+import { A2UI_SKILL_EXAMPLES, A2UI_SKILL_TECHNIQUES, buildA2uiCompactReference, buildA2uiContractMarkdown, buildA2uiPatternsMarkdown, buildA2uiSkillMarkdown, buildA2uiTechniquesMarkdown } from "./a2ui-skill";
 
 const uiRoot = path.resolve(__dirname, "..", "..", "..");
 const skillRoot = path.resolve(uiRoot, "..", "agent-api", "runtime-skills", "a2ui");
@@ -46,6 +46,19 @@ describe("runtime-skills/a2ui", () => {
     expect(ref("a2ui-patterns.md")).toBe(buildA2uiPatternsMarkdown());
     expect(ref("a2ui-techniques.md")).toBe(buildA2uiTechniquesMarkdown());
     expect(ref("a2ui-contract.md")).toBe(buildA2uiContractMarkdown(versions));
+    expect(ref("a2ui-compact.md")).toBe(buildA2uiCompactReference());
+  });
+
+  it("the compact reference lists every component and function in about 2k tokens", () => {
+    const compact = buildA2uiCompactReference();
+    const cjk = (compact.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length;
+    expect((compact.length - cjk) / 3.6 + cjk * 1.2).toBeLessThan(2600);
+    const documented = new Set([...compact.matchAll(/^• ([A-Za-z]+)\(/gm)].map((match) => match[1]));
+    for (const name of PORTAL_A2UI_COMPONENT_NAMES) expect(documented, name).toContain(name);
+    expect(compact).toContain("Diagnosis(items, title?, checkLabel?, fixLabel?) — items: [{cause, likelihood: high|medium|low");
+    expect(compact).toContain("KeyValue(items, columns? (static)) — items: [{label, value}]");
+    expect(compact).toContain("formatCurrency(value, currency");
+    expect(compact).not.toMatch(/Use it whenever|by default|equally fine/);
   });
 
   it("SKILL.md documents every component and function in one read of about 9k tokens", () => {

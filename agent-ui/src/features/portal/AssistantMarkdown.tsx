@@ -6,9 +6,9 @@ import { ExternalLinkIcon, FileIcon, LinkIcon } from "lucide-react";
 import {
   MARKDOWN_COMPONENTS_BY_LANGUAGE,
   MARKDOWN_REHYPE_PLUGINS,
-  MARKDOWN_REMARK_PLUGINS,
-  MarkdownTable
+  MARKDOWN_REMARK_PLUGINS
 } from "../markdown/markdown-rendering";
+import { PortalMarkdownTable } from "./PortalMarkdownTable";
 import { InlineVisualization, resolveInlineVisualizationFile } from "../inline-visualization/InlineVisualization";
 import { type InlineVisualizationFollowUp } from "../inline-visualization/InlineVisualizationFrame";
 import { A2uiBlock, type A2uiInteraction } from "../a2ui/A2uiBlock";
@@ -350,7 +350,7 @@ export const AssistantMarkdownText = makeMarkdownText({
   remarkPlugins: MARKDOWN_REMARK_PLUGINS,
   componentsByLanguage: PORTAL_COMPONENTS_BY_LANGUAGE,
   components: {
-    table: MarkdownTable as any,
+    table: PortalMarkdownTable as any,
     a: AssistantMarkdownLink as any,
     img: AssistantMarkdownImage as any
   }

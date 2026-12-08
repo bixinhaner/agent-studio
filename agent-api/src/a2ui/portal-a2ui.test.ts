@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createDefaultSystemSettingsPayload, normalizeSystemSettingsPayload } from "../system-settings/types.js";
 import {
   A2UI_SKILL_DIR,
+  a2uiPortalInlineReferenceHint,
   a2uiPortalRuntimeHint,
   isLiveCardsEnabledFor,
   isLiveCardsSkillRuntimeEvent,
@@ -51,9 +52,25 @@ describe("Live Cards audience", () => {
     expect(hint[0]).toContain("never mention A2UI");
   });
 
+  it("previews the inline reference for listed accounts: the language in context, no usage preference", () => {
+    const [hint] = portalA2uiRuntimeHints({ ...internalUser, email: "Like@Baicells.com" }, { mode: "all", emails: [] });
+    expect(hint).toBe(a2uiPortalInlineReferenceHint());
+    expect(hint).toContain("Table(columns, rows, caption?, highlight?, highlightLabel?)");
+    expect(hint).toContain("Diagnosis(items, title?, checkLabel?, fixLabel?)");
+    expect(hint).toContain(path.join(A2UI_SKILL_DIR, "SKILL.md"));
+    expect(hint).toContain("optional");
+    expect(hint).toContain("never mention A2UI");
+    expect(hint).not.toMatch(/equally fine|whenever|by default|read all of/);
+    // Everyone else keeps the read-the-skill hint until the preview is rolled out.
+    expect(portalA2uiRuntimeHints(internalUser, { mode: "all", emails: [] })[0]).toBe(a2uiPortalRuntimeHint());
+    // Without the generated reference the listed account falls back to the same hint.
+    expect(a2uiPortalInlineReferenceHint("/nonexistent")).toBeUndefined();
+  });
+
   it("the skill files exist where the hint says (src and dist share the relative path)", () => {
     expect(fs.existsSync(path.join(A2UI_SKILL_DIR, "SKILL.md"))).toBe(true);
     expect(fs.existsSync(path.join(A2UI_SKILL_DIR, "scripts", "validate-a2ui.mjs"))).toBe(true);
+    expect(fs.existsSync(path.join(A2UI_SKILL_DIR, "references", "a2ui-compact.md"))).toBe(true);
   });
 });
 

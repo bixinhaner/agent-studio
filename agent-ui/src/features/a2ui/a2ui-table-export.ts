@@ -50,3 +50,36 @@ export function tableToHtml(grid: TableGrid): string {
   const bodyHtml = `<tbody>${body.map((row) => `<tr>${(row ?? []).map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody>`;
   return `<table>${headHtml}${bodyHtml}</table>`;
 }
+
+/** Copies the table as tab-separated text and, where the browser allows, as an HTML table too. */
+export async function copyTableToClipboard(grid: TableGrid): Promise<boolean> {
+  const tsv = tableToTsv(grid);
+  try {
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/plain": new Blob([tsv], { type: "text/plain" }),
+          "text/html": new Blob([tableToHtml(grid)], { type: "text/html" })
+        })
+      ]);
+    } else {
+      await navigator.clipboard?.writeText(tsv);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Downloads the table as UTF-8 CSV with a BOM, so Excel reads Chinese text correctly. */
+export function downloadTableCsv(grid: TableGrid, name: string): void {
+  const blob = new Blob(["﻿", tableToCsv(grid)], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${name.replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 40) || "table"}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
