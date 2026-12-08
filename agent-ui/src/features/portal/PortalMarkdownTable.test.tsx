@@ -41,7 +41,7 @@ describe("portal Markdown tables", () => {
   });
 
   it("copies tab-separated text", async () => {
-    const writeText = vi.fn(async () => undefined);
+    const writeText = vi.fn(async (_text: string) => undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<Answer text={ZH_TABLE} />);
     fireEvent.click(await screen.findByRole("button", { name: /复制表格/ }));
