@@ -52,7 +52,7 @@ describe("Live Cards audience", () => {
     expect(hint[0]).toContain("never mention A2UI");
   });
 
-  it("previews the inline reference for listed accounts: the medium described, the language in context, no usage rule", () => {
+  it("previews the inline reference for listed accounts: the medium described, a soft preference without conditions, the language in context", () => {
     const [hint] = portalA2uiRuntimeHints({ ...internalUser, email: "Like@Baicells.com" }, { mode: "all", emails: [] });
     expect(hint).toBe(a2uiPortalInlineReferenceHint());
     expect(hint).toContain("Table(columns, rows, caption?, highlight?, highlightLabel?)");
@@ -60,9 +60,10 @@ describe("Live Cards audience", () => {
     expect(hint).toContain(path.join(A2UI_SKILL_DIR, "SKILL.md"));
     expect(hint).toContain("optional");
     expect(hint).toContain("visual reading surface");
-    expect(hint).toContain("your judgment");
+    expect(hint).toContain("Prefer presenting your answers through this UI");
+    expect(hint).toContain("is your call");
     expect(hint).toContain("never mention A2UI");
-    expect(hint).not.toMatch(/equally fine|whenever|by default|read all of/);
+    expect(hint).not.toMatch(/equally fine|whenever|by default|read all of|has structure|Skip A2UI/);
     // Everyone else keeps the read-the-skill hint until the preview is rolled out.
     expect(portalA2uiRuntimeHints(internalUser, { mode: "all", emails: [] })[0]).toBe(a2uiPortalRuntimeHint());
     // Without the generated reference the listed account falls back to the same hint.
