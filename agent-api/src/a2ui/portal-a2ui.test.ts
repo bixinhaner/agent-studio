@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { createDefaultSystemSettingsPayload, normalizeSystemSettingsPayload } from "../system-settings/types.js";
 import {
   A2UI_SKILL_DIR,
-  a2uiPortalDay1Hint,
   a2uiPortalInlineReferenceHint,
   a2uiPortalRuntimeHint,
   isLiveCardsEnabledFor,
@@ -47,36 +46,23 @@ describe("Live Cards audience", () => {
     expect(hint[0]).toContain(path.join(A2UI_SKILL_DIR, "SKILL.md"));
     expect(hint[0]).toMatch(/about \d+k tokens; allow at least \d+k output tokens/);
     expect(hint[0]).toContain(path.join(A2UI_SKILL_DIR, "scripts", "validate-a2ui.mjs"));
-    expect(hint[0]).not.toContain("--describe");
-    expect(hint[0]).toContain("optional");
-    expect(hint[0]).toContain("plain Markdown is equally fine");
+    expect(hint[0]).toContain("--describe");
+    expect(hint[0]).toContain("Present the substance of every answer that has structure this way");
+    expect(hint[0]).toContain("Answers of different shapes should look different");
     expect(hint[0]).toContain("never mention A2UI");
   });
 
-  it("previews the day-1 hint for listed accounts while everyone else keeps the current hint", () => {
+  it("previews the inline-reference variant for listed accounts: day-1 wording, the language in context, no read step", () => {
     const [hint] = portalA2uiRuntimeHints({ ...internalUser, email: "Like@Baicells.com" }, { mode: "all", emails: [] });
-    expect(hint).toBe(a2uiPortalDay1Hint());
+    expect(hint).toBe(a2uiPortalInlineReferenceHint());
     expect(hint).toContain("Present the substance of every answer that has structure this way");
     expect(hint).toContain("Answers of different shapes should look different");
-    expect(hint).toContain(path.join(A2UI_SKILL_DIR, "SKILL.md"));
-    expect(hint).toContain("--describe");
-    expect(hint).toContain("never mention A2UI");
-    expect(portalA2uiRuntimeHints(internalUser, { mode: "all", emails: [] })[0]).toBe(a2uiPortalRuntimeHint());
-  });
-
-  it("keeps the inline-reference hint available: the medium described, a soft preference without conditions, the language in context", () => {
-    const hint = a2uiPortalInlineReferenceHint()!;
     expect(hint).toContain("Table(columns, rows, caption?, highlight?, highlightLabel?)");
     expect(hint).toContain("Diagnosis(items, title?, checkLabel?, fixLabel?)");
-    expect(hint).toContain(path.join(A2UI_SKILL_DIR, "SKILL.md"));
-    expect(hint).toContain("optional");
-    expect(hint).toContain("visual reading surface");
-    expect(hint).toContain("Prefer presenting your answers through this UI");
-    expect(hint).toContain("design each answer's interface for its own content");
-    expect(hint).toContain("is your call");
+    expect(hint).toContain("nothing to read first");
+    expect(hint).not.toContain("read all of");
     expect(hint).toContain("never mention A2UI");
-    expect(hint).not.toMatch(/equally fine|whenever|by default|read all of|has structure|Skip A2UI/);
-    // Everyone else keeps the read-the-skill hint until the preview is rolled out.
+    // Everyone else keeps the read-the-skill hint until the variant is rolled out.
     expect(portalA2uiRuntimeHints(internalUser, { mode: "all", emails: [] })[0]).toBe(a2uiPortalRuntimeHint());
     // Without the generated reference the listed account falls back to the same hint.
     expect(a2uiPortalInlineReferenceHint("/nonexistent")).toBeUndefined();

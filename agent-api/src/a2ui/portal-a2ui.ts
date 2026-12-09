@@ -65,14 +65,26 @@ export function a2uiSkillTokenEstimate(skillDir: string = A2UI_SKILL_DIR): numbe
   return estimate;
 }
 
+const DAY1_SURFACE = [
+  "A2UI renderer: available in this portal chat (A2UI v1.0, full basic catalog plus Agent Studio components). The portal renders A2UI Express, written between literal <a2ui> and </a2ui> lines, as native UI inside your answer: cards and dashboards, verdict banners, metric tiles, comparisons, diagnoses, checklists, live calculators, charts, tables, timelines, icons, images, video, audio, list templates, tabs, modals, inputs bound to live values, buttons and links.",
+  "Present the substance of every answer that has structure this way, and design the interface from the content's shape rather than habit: compose components freely (any root, nested cards, side-by-side panels, templates over data, inputs driving other components, detail in modals or tabs). Answers of different shapes should look different. One block is usual; several blocks with Markdown between them suit answers with distinct parts.",
+  "Open with one or two sentences of Markdown, put the structure in the UI instead of Markdown bullets or tables, and do not repeat the UI's content in Markdown.",
+  "Skip A2UI only for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, documents, code files)."
+];
+
+/**
+ * The Live Cards hint for everyone (the day-1 wording, dae43ce3): a stated
+ * default for answers with structure and a design ambition, with the design
+ * itself left to the model. Replays of 20 real questions: 18/20 cards with
+ * varied designs; softer hints without the default gave 0–35%, all bare tables.
+ */
 export function a2uiPortalRuntimeHint(skillDir: string = A2UI_SKILL_DIR): string {
   const tokens = a2uiSkillTokenEstimate(skillDir);
   const validator = path.join(skillDir, "scripts", "validate-a2ui.mjs");
   return [
-    "A2UI renderer: available in this portal chat (A2UI v1.0, full basic catalog plus Agent Studio components). A2UI Express written between literal <a2ui> and </a2ui> lines renders as native UI inside your answer — layouts, cards, tables, charts, metrics, comparisons, checklists, calculators, timelines, media, tabs, modals, inputs and buttons.",
-    "Use it whenever an interface shows the answer better than Markdown, designed freely for this content; plain Markdown is equally fine when it reads better. Write every label in the user's language.",
-    `If you have not read it in this conversation, read all of ${path.join(skillDir, "SKILL.md")} before your first block (about ${tokens / 1000}k tokens; allow at least ${(tokens + 2000) / 1000}k output tokens for the read, since a smaller cap cuts out its middle). It documents every component and function, so no other lookup is needed. Validating with node ${validator} is optional; a block that fails to render is shown as plain text.`,
-    "This rendering is part of how the portal displays answers: never mention A2UI, this skill or validating to the user, in progress updates or in the answer."
+    ...DAY1_SURFACE,
+    `If you have not read it in this conversation, read all of ${path.join(skillDir, "SKILL.md")} before your first block (about ${tokens / 1000}k tokens; allow at least ${(tokens + 2000) / 1000}k output tokens for the read, since a smaller cap cuts out its middle). It lists every component's signature; for the property notes and worked examples of the components you pick, run node ${validator} --describe <Name> [<Name>…]. Validate each block before answering (fix errors, apply the design hints that fit): node ${validator} - <<'A2UI' … A2UI.`,
+    "This rendering is part of how the portal displays answers: never mention A2UI, this skill, reading it or validating blocks to the user, in progress updates or in the answer."
   ].join(" ");
 }
 
@@ -93,49 +105,25 @@ export function a2uiCompactReference(skillDir: string = A2UI_SKILL_DIR): string 
 }
 
 /**
- * What the portal is as a medium, with the language itself inline: readers
- * here read answers on a visual surface where cards are native and can be
- * copied, exported, expanded and changed. One soft preference for UI, with no
- * conditions attached; the design, and when Markdown reads better, stay the
- * model's call. (Replays: with no preference at all the model wrote cards for
- * 0–1 of 20 answers.)
+ * Faster variant under preview: the same day-1 wording, with the ~2k-token
+ * compact reference inline instead of reading all of SKILL.md (~8k) first.
  */
 export function a2uiPortalInlineReferenceHint(skillDir: string = A2UI_SKILL_DIR): string | undefined {
   const reference = a2uiCompactReference(skillDir);
   if (!reference) return undefined;
   const validator = path.join(skillDir, "scripts", "validate-a2ui.mjs");
   return [
-    "Answer surface: this portal chat is a visual reading surface built for presenting answers, not a plain-text channel. Besides Markdown it renders A2UI Express (A2UI v1.0, full basic catalog plus Agent Studio components) written between literal <a2ui> and </a2ui> lines as native, theme-aware UI inside your answer, and readers can work with it there: copy or export tables as CSV, expand sections, switch tabs, tick checklists, change calculator inputs, open images and links.",
-    "Prefer presenting your answers through this UI, and design each answer's interface for its own content: the whole catalog is yours to use and combine. How you design it, and when plain Markdown serves the reader better, is your call. Write every label in the user's language.",
-    `The reference below is the whole language; ${path.join(skillDir, "SKILL.md")} adds notes on each property and its references/ worked examples, if you want them. A block that fails to render is shown as plain text; checking one with node ${validator} is optional.`,
-    "This rendering is part of how the portal displays answers: never mention A2UI, the reference or validating to the user, in progress updates or in the answer.",
+    ...DAY1_SURFACE,
+    `The reference below is the whole language, so there is nothing to read first. For the property notes and worked examples of a component you pick, run node ${validator} --describe <Name> [<Name>…] only if you need them. Validate each block before answering (fix errors, apply the design hints that fit): node ${validator} - <<'A2UI' … A2UI.`,
+    "This rendering is part of how the portal displays answers: never mention A2UI, this reference or validating blocks to the user, in progress updates or in the answer.",
     `\n\n${reference}`
   ].join(" ");
 }
 
 /**
- * The day-1 hint (dae43ce3), restored word for word for a replay: a stated
- * default for answers with structure, a design ambition, and reading the
- * skill plus --describe. Day 1 gave cards in 63% of answers with varied
- * designs; replays of softer hints gave 0–35%, all bare tables.
- */
-export function a2uiPortalDay1Hint(skillDir: string = A2UI_SKILL_DIR): string {
-  const tokens = a2uiSkillTokenEstimate(skillDir);
-  const validator = path.join(skillDir, "scripts", "validate-a2ui.mjs");
-  return [
-    "A2UI renderer: available in this portal chat (A2UI v1.0, full basic catalog plus Agent Studio components). The portal renders A2UI Express, written between literal <a2ui> and </a2ui> lines, as native UI inside your answer: cards and dashboards, verdict banners, metric tiles, comparisons, diagnoses, checklists, live calculators, charts, tables, timelines, icons, images, video, audio, list templates, tabs, modals, inputs bound to live values, buttons and links.",
-    "Present the substance of every answer that has structure this way, and design the interface from the content's shape rather than habit: compose components freely (any root, nested cards, side-by-side panels, templates over data, inputs driving other components, detail in modals or tabs). Answers of different shapes should look different. One block is usual; several blocks with Markdown between them suit answers with distinct parts.",
-    "Open with one or two sentences of Markdown, put the structure in the UI instead of Markdown bullets or tables, and do not repeat the UI's content in Markdown.",
-    "Skip A2UI only for one- or two-sentence replies, casual chat, translations or rewrites of the user's text, and long prose the user will copy as a whole (emails, articles, documents, code files).",
-    `If you have not read it in this conversation, read all of ${path.join(skillDir, "SKILL.md")} before your first block (about ${tokens / 1000}k tokens; allow at least ${(tokens + 2000) / 1000}k output tokens for the read, since a smaller cap cuts out its middle). It lists every component's signature; for the property notes and worked examples of the components you pick, run node ${validator} --describe <Name> [<Name>…]. Validate each block before answering (fix errors, apply the design hints that fit): node ${validator} - <<'A2UI' … A2UI.`,
-    "This rendering is part of how the portal displays answers: never mention A2UI, this skill, reading it or validating blocks to the user, in progress updates or in the answer."
-  ].join(" ");
-}
-
-/**
- * Preview of a candidate hint, before it replaces the read-the-skill
- * hint for everyone: the accounts listed here get it, everyone else with Live
- * Cards keeps the current hint.
+ * Preview of the inline-reference variant, before it replaces the
+ * read-the-skill hint for everyone: the accounts listed here get it,
+ * everyone else with Live Cards keeps a2uiPortalRuntimeHint().
  */
 const INLINE_REFERENCE_PREVIEW_EMAILS = new Set(["like@baicells.com"]);
 
@@ -143,7 +131,7 @@ const INLINE_REFERENCE_PREVIEW_EMAILS = new Set(["like@baicells.com"]);
 export function portalA2uiRuntimeHints(actor: LiveCardsActor, settings: SystemSettingsLiveCards): string[] {
   if (!isLiveCardsEnabledFor(settings, actor)) return [];
   const email = actor.email?.trim().toLowerCase();
-  return [email && INLINE_REFERENCE_PREVIEW_EMAILS.has(email) ? a2uiPortalDay1Hint() : a2uiPortalRuntimeHint()];
+  return [email && INLINE_REFERENCE_PREVIEW_EMAILS.has(email) ? (a2uiPortalInlineReferenceHint() ?? a2uiPortalRuntimeHint()) : a2uiPortalRuntimeHint()];
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
