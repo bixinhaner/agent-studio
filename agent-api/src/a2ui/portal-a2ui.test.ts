@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createDefaultSystemSettingsPayload, normalizeSystemSettingsPayload } from "../system-settings/types.js";
 import {
   A2UI_SKILL_DIR,
+  a2uiPortalDay1Hint,
   a2uiPortalInlineReferenceHint,
   a2uiPortalRuntimeHint,
   isLiveCardsEnabledFor,
@@ -52,9 +53,19 @@ describe("Live Cards audience", () => {
     expect(hint[0]).toContain("never mention A2UI");
   });
 
-  it("previews the inline reference for listed accounts: the medium described, a soft preference without conditions, the language in context", () => {
+  it("previews the day-1 hint for listed accounts while everyone else keeps the current hint", () => {
     const [hint] = portalA2uiRuntimeHints({ ...internalUser, email: "Like@Baicells.com" }, { mode: "all", emails: [] });
-    expect(hint).toBe(a2uiPortalInlineReferenceHint());
+    expect(hint).toBe(a2uiPortalDay1Hint());
+    expect(hint).toContain("Present the substance of every answer that has structure this way");
+    expect(hint).toContain("Answers of different shapes should look different");
+    expect(hint).toContain(path.join(A2UI_SKILL_DIR, "SKILL.md"));
+    expect(hint).toContain("--describe");
+    expect(hint).toContain("never mention A2UI");
+    expect(portalA2uiRuntimeHints(internalUser, { mode: "all", emails: [] })[0]).toBe(a2uiPortalRuntimeHint());
+  });
+
+  it("keeps the inline-reference hint available: the medium described, a soft preference without conditions, the language in context", () => {
+    const hint = a2uiPortalInlineReferenceHint()!;
     expect(hint).toContain("Table(columns, rows, caption?, highlight?, highlightLabel?)");
     expect(hint).toContain("Diagnosis(items, title?, checkLabel?, fixLabel?)");
     expect(hint).toContain(path.join(A2UI_SKILL_DIR, "SKILL.md"));
