@@ -88,50 +88,9 @@ export function a2uiPortalRuntimeHint(skillDir: string = A2UI_SKILL_DIR): string
   ].join(" ");
 }
 
-const compactReferenceCache = new Map<string, string>();
-
-/** references/a2ui-compact.md: the whole language on one page (about 2k tokens), generated with SKILL.md. */
-export function a2uiCompactReference(skillDir: string = A2UI_SKILL_DIR): string | undefined {
-  const file = path.join(skillDir, "references", "a2ui-compact.md");
-  if (compactReferenceCache.has(file)) return compactReferenceCache.get(file) || undefined;
-  let text = "";
-  try {
-    text = fs.readFileSync(file, "utf8").trim();
-  } catch {
-    // fall back to the read-the-skill hint
-  }
-  compactReferenceCache.set(file, text);
-  return text || undefined;
-}
-
-/**
- * Faster variant under preview: the same day-1 wording, with the ~2k-token
- * compact reference inline instead of reading all of SKILL.md (~8k) first.
- */
-export function a2uiPortalInlineReferenceHint(skillDir: string = A2UI_SKILL_DIR): string | undefined {
-  const reference = a2uiCompactReference(skillDir);
-  if (!reference) return undefined;
-  const validator = path.join(skillDir, "scripts", "validate-a2ui.mjs");
-  return [
-    ...DAY1_SURFACE,
-    `The reference below is the whole language, so there is nothing to read first. For the property notes and worked examples of a component you pick, run node ${validator} --describe <Name> [<Name>…] only if you need them. Validate each block before answering (fix errors, apply the design hints that fit): node ${validator} - <<'A2UI' … A2UI.`,
-    "This rendering is part of how the portal displays answers: never mention A2UI, this reference or validating blocks to the user, in progress updates or in the answer.",
-    `\n\n${reference}`
-  ].join(" ");
-}
-
-/**
- * Preview of the inline-reference variant, before it replaces the
- * read-the-skill hint for everyone: the accounts listed here get it,
- * everyone else with Live Cards keeps a2uiPortalRuntimeHint().
- */
-const INLINE_REFERENCE_PREVIEW_EMAILS = new Set(["like@baicells.com"]);
-
 /** Hidden runtime hints for one portal turn: empty unless Live Cards is on for the actor. */
 export function portalA2uiRuntimeHints(actor: LiveCardsActor, settings: SystemSettingsLiveCards): string[] {
-  if (!isLiveCardsEnabledFor(settings, actor)) return [];
-  const email = actor.email?.trim().toLowerCase();
-  return [email && INLINE_REFERENCE_PREVIEW_EMAILS.has(email) ? (a2uiPortalInlineReferenceHint() ?? a2uiPortalRuntimeHint()) : a2uiPortalRuntimeHint()];
+  return isLiveCardsEnabledFor(settings, actor) ? [a2uiPortalRuntimeHint()] : [];
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {

@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { createDefaultSystemSettingsPayload, normalizeSystemSettingsPayload } from "../system-settings/types.js";
 import {
   A2UI_SKILL_DIR,
-  a2uiPortalInlineReferenceHint,
   a2uiPortalRuntimeHint,
   isLiveCardsEnabledFor,
   isLiveCardsSkillRuntimeEvent,
@@ -52,20 +51,9 @@ describe("Live Cards audience", () => {
     expect(hint[0]).toContain("never mention A2UI");
   });
 
-  it("previews the inline-reference variant for listed accounts: day-1 wording, the language in context, no read step", () => {
+  it("gives every account the same hint (no preview list)", () => {
     const [hint] = portalA2uiRuntimeHints({ ...internalUser, email: "Like@Baicells.com" }, { mode: "all", emails: [] });
-    expect(hint).toBe(a2uiPortalInlineReferenceHint());
-    expect(hint).toContain("Present the substance of every answer that has structure this way");
-    expect(hint).toContain("Answers of different shapes should look different");
-    expect(hint).toContain("Table(columns, rows, caption?, highlight?, highlightLabel?)");
-    expect(hint).toContain("Diagnosis(items, title?, checkLabel?, fixLabel?)");
-    expect(hint).toContain("nothing to read first");
-    expect(hint).not.toContain("read all of");
-    expect(hint).toContain("never mention A2UI");
-    // Everyone else keeps the read-the-skill hint until the variant is rolled out.
-    expect(portalA2uiRuntimeHints(internalUser, { mode: "all", emails: [] })[0]).toBe(a2uiPortalRuntimeHint());
-    // Without the generated reference the listed account falls back to the same hint.
-    expect(a2uiPortalInlineReferenceHint("/nonexistent")).toBeUndefined();
+    expect(hint).toBe(a2uiPortalRuntimeHint());
   });
 
   it("the skill files exist where the hint says (src and dist share the relative path)", () => {
