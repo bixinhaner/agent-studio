@@ -2971,6 +2971,9 @@ body.access-request-route #root {
 }
 
 .portal-md-table-tools {
+  /* Button labels stay out of text the reader selects and copies. */
+  user-select: none;
+  -webkit-user-select: none;
   display: flex;
   justify-content: flex-end;
   gap: 2px;
