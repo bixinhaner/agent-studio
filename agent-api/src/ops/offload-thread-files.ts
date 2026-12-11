@@ -29,7 +29,7 @@ function usage(): never {
 }
 
 function parseArgs(argv: string[]): CliOptions {
-  const options: CliOptions = { apply: false, idleDays: 30, minBytes: 64 * 1024 };
+  const options: CliOptions = { apply: false, idleDays: 7, minBytes: 64 * 1024 };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const next = () => {
