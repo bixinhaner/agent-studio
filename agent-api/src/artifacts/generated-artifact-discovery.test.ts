@@ -7,6 +7,8 @@ import {
   collectGeneratedArtifactChanges,
   collectSkillDraftChanges,
   extractReferencedArtifactChanges,
+  publishRuntimeScratchDeliverable,
+  runtimeScratchDeliverableTarget,
   selectGeneratedArtifactChanges
 } from "./generated-artifact-discovery.js";
 
@@ -25,6 +27,42 @@ afterEach(async () => {
 });
 
 describe("generated artifact discovery", () => {
+  it("maps deliverables in the runtime scratch area to outputs/ and leaves other files alone", () => {
+    expect(runtimeScratchDeliverableTarget(".agent-studio/tmp/check10/Telcel_内部差异核对.docx")).toBe(
+      "outputs/Telcel_内部差异核对.docx"
+    );
+    expect(runtimeScratchDeliverableTarget("/.agent-studio/tmp/qr/login.png")).toBe("outputs/login.png");
+    expect(runtimeScratchDeliverableTarget(".agent-studio/tmp/work/preflight.py")).toBeUndefined();
+    expect(runtimeScratchDeliverableTarget(".agent-studio/tmp/home/.codex/visualizations/a.html")).toBeUndefined();
+    expect(runtimeScratchDeliverableTarget(".agent-studio/tmp/x/.hidden.docx")).toBeUndefined();
+    expect(runtimeScratchDeliverableTarget("outputs/report.docx")).toBeUndefined();
+    expect(runtimeScratchDeliverableTarget(".uploads/report.docx")).toBeUndefined();
+  });
+
+  it("copies a scratch deliverable to outputs/, keeps the scratch copy and replaces a stale target", async () => {
+    const workspace = await createWorkspace();
+    const scratchPath = path.join(workspace, ".agent-studio", "tmp", "check10", "report.docx");
+    await fs.mkdir(path.dirname(scratchPath), { recursive: true });
+    await fs.writeFile(scratchPath, "v2");
+    await fs.mkdir(path.join(workspace, "outputs"), { recursive: true });
+    await fs.writeFile(path.join(workspace, "outputs", "report.docx"), "v1");
+
+    const published = await publishRuntimeScratchDeliverable({
+      workspacePath: workspace,
+      relativePath: ".agent-studio/tmp/check10/report.docx"
+    });
+
+    expect(published?.relativePath).toBe("outputs/report.docx");
+    await expect(fs.readFile(path.join(workspace, "outputs", "report.docx"), "utf8")).resolves.toBe("v2");
+    await expect(fs.readFile(scratchPath, "utf8")).resolves.toBe("v2");
+    await expect(
+      publishRuntimeScratchDeliverable({ workspacePath: workspace, relativePath: ".agent-studio/tmp/missing.docx" })
+    ).resolves.toBeUndefined();
+    await expect(
+      publishRuntimeScratchDeliverable({ workspacePath: workspace, relativePath: ".agent-studio/tmp/run.py" })
+    ).resolves.toBeUndefined();
+  });
+
   it("extracts local files from standard Codex references without path distortion", async () => {
     const workspace = await createWorkspace();
     const pdfPath = path.join(workspace, "output", "pdf", "health report.pdf");

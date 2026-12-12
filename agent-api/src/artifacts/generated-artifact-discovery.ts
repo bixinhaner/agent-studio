@@ -133,6 +133,60 @@ export function extractReferencedArtifactChanges(input: {
   return out;
 }
 
+/**
+ * The runtime's scratch area. Users cannot open anything under it: hidden paths are
+ * blocked by artifact policy and the directory is cleaned after a few idle days.
+ * `home/` holds the runtime's own home (Codex state, inline visualizations).
+ */
+const RUNTIME_SCRATCH_PREFIX = ".agent-studio/tmp/";
+const RUNTIME_SCRATCH_HOME_PREFIX = ".agent-studio/tmp/home/";
+export const RUNTIME_SCRATCH_PUBLISH_DIR = "outputs";
+
+/**
+ * Where a deliverable the answer links from the runtime scratch area is published, or
+ * undefined when the path is not such a deliverable. The target is fixed
+ * (`outputs/<name>`) so the portal can resolve the original link to the same file.
+ */
+export function runtimeScratchDeliverableTarget(relativePath: string): string | undefined {
+  const normalized = normalizeRelativePath(relativePath);
+  if (!normalized.startsWith(RUNTIME_SCRATCH_PREFIX) || normalized.startsWith(RUNTIME_SCRATCH_HOME_PREFIX)) {
+    return undefined;
+  }
+  const baseName = path.posix.basename(normalized);
+  if (!baseName || baseName.startsWith(".")) return undefined;
+  const extension = path.posix.extname(baseName).toLowerCase();
+  if (!PRIMARY_DELIVERABLE_EXTENSIONS.has(extension) && !VISUAL_DELIVERABLE_EXTENSIONS.has(extension)) {
+    return undefined;
+  }
+  return `${RUNTIME_SCRATCH_PUBLISH_DIR}/${baseName}`;
+}
+
+/**
+ * Copies a deliverable the answer linked from the runtime scratch area to its
+ * `outputs/` target so it can be registered, previewed and downloaded like any other
+ * output. The scratch copy stays, so later turns that use it still work. A target with
+ * different content is replaced; workspace versioning keeps its earlier version.
+ */
+export async function publishRuntimeScratchDeliverable(input: {
+  workspacePath: string;
+  relativePath: string;
+}): Promise<{ absolutePath: string; relativePath: string } | undefined> {
+  const targetRelativePath = runtimeScratchDeliverableTarget(input.relativePath);
+  if (!targetRelativePath) return undefined;
+  const workspace = path.resolve(input.workspacePath);
+  const source = resolveWorkspaceFilePath(workspace, input.relativePath);
+  const target = resolveWorkspaceFilePath(workspace, targetRelativePath);
+  const sourceStat = await fs.stat(source.absolutePath).catch(() => null);
+  if (!sourceStat?.isFile()) return undefined;
+  const sourceBuffer = await fs.readFile(source.absolutePath);
+  const targetBuffer = await fs.readFile(target.absolutePath).catch(() => undefined);
+  if (!targetBuffer || !targetBuffer.equals(sourceBuffer)) {
+    await fs.mkdir(path.dirname(target.absolutePath), { recursive: true });
+    await fs.writeFile(target.absolutePath, sourceBuffer);
+  }
+  return target;
+}
+
 export async function collectGeneratedArtifactChanges(input: {
   workspacePath: string;
   changedAfter?: Date;

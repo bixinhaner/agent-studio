@@ -314,12 +314,39 @@ export function isKnowledgeSetPreviewPath(pathname: string): boolean {
   return normalized.includes("/data/knowledge-sets/");
 }
 
+/**
+ * Deliverables in the runtime scratch area (`.agent-studio/tmp`, hidden from users and
+ * cleaned after idle days) are published by the server as `outputs/<name>`; keep in
+ * sync with `runtimeScratchDeliverableTarget` in agent-api. Links to them, often
+ * written as `sandbox:/.agent-studio/tmp/...`, open that published copy.
+ */
+const RUNTIME_SCRATCH_DELIVERABLE_EXTENSIONS = new Set([
+  "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "zip", "md", "markdown", "csv", "tsv",
+  "txt", "html", "htm", "mp4", "srt", "png", "jpg", "jpeg", "webp"
+]);
+const RUNTIME_SCRATCH_LINK_PATTERN = /(?:^|\/)\.agent-studio\/tmp\/(?!home\/)(?:[^#?]*\/)?([^/#?]+)(#[^?]*)?$/;
+
+export function resolveRuntimeScratchDeliverableHref(href: string): string | null {
+  const target = normalizeMarkdownAssetTarget(href).replace(/^(?:sandbox:|file:\/\/)/i, "");
+  const match = RUNTIME_SCRATCH_LINK_PATTERN.exec(target);
+  const fileName = match?.[1] ?? "";
+  if (!fileName || fileName.startsWith(".")) return null;
+  if (!RUNTIME_SCRATCH_DELIVERABLE_EXTENSIONS.has(fileExtensionFromPreviewPath(fileName))) return null;
+  return `outputs/${fileName}${match?.[2] ?? ""}`;
+}
+
 export function resolveThreadPreviewPathFromHref(href: string, threadId: string): string | null {
   const rawHref = href.trim();
   const normalizedThreadId = threadId.trim();
   if (!rawHref) return null;
   if (rawHref.startsWith("#")) return null;
   if (/^(mailto|tel|javascript):/i.test(rawHref)) return null;
+
+  const scratchDeliverablePath = resolveRuntimeScratchDeliverableHref(rawHref);
+  if (scratchDeliverablePath) return normalizePreviewFilePath(scratchDeliverablePath);
+  if (/^sandbox:/i.test(rawHref)) {
+    return resolveThreadPreviewPathFromHref(rawHref.replace(/^sandbox:/i, ""), threadId);
+  }
 
   const previewPathFromFileContentHref = resolvePreviewPathFromFileContentHref(rawHref);
   if (previewPathFromFileContentHref) return previewPathFromFileContentHref;

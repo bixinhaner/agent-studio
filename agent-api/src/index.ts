@@ -99,6 +99,8 @@ import {
   collectGeneratedArtifactChanges,
   collectSkillDraftChanges,
   extractReferencedArtifactChanges,
+  publishRuntimeScratchDeliverable,
+  runtimeScratchDeliverableTarget,
   selectGeneratedArtifactChanges
 } from "./artifacts/generated-artifact-discovery.js";
 import {
@@ -11325,6 +11327,29 @@ async function registerGeneratedArtifactsForThread(input: {
       resolved = resolveWorkspaceFilePath({ workspacePath, filePath: change.path });
     } catch {
       continue;
+    }
+    // A file the answer publishes or links from the runtime scratch area (.agent-studio/tmp)
+    // would be blocked as a hidden path and cleaned later; publish a copy under outputs/.
+    // Scratch files the runtime only touched (scripts, notes) stay where they are.
+    if (registeredChange.kind === "text_reference" || registeredChange.kind === "published_artifact") {
+      // Two linked scratch files with the same name would share one outputs/ target.
+      const scratchTarget = runtimeScratchDeliverableTarget(resolved.relativePath);
+      if (scratchTarget && seen.has(scratchTarget)) continue;
+      const published = await publishRuntimeScratchDeliverable({
+        workspacePath,
+        relativePath: resolved.relativePath
+      }).catch((error) => {
+        console.warn("runtime scratch deliverable publish failed", {
+          threadId,
+          relativePath: resolved.relativePath,
+          detail: error instanceof Error ? error.message : String(error)
+        });
+        return undefined;
+      });
+      if (published) {
+        registeredChange = { ...change, path: published.relativePath, sourcePath: resolved.relativePath };
+        resolved = published;
+      }
     }
     if (input.brand?.outputProtectionEnabled) {
       const protectedRelativePath = resolved.relativePath
