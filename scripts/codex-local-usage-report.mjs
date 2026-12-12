@@ -225,7 +225,7 @@ function calculateEstimatedCost(input) {
     aggregate: aggregateUsage
   });
   const candidates = longContextPricingBasis === "model_invocation" ? pricingInvocations.invocations : [aggregateUsage];
-  const longInvocations = longContextThresholdTokens > 0 ? candidates.filter((invocation) => invocation.inputTokens > longContextThresholdTokens) : [];
+  const longInvocations = longContextThresholdTokens > 0 && input.billing !== "chatgpt" ? candidates.filter((invocation) => invocation.inputTokens > longContextThresholdTokens) : [];
   const longContextExtra = longInvocations.reduce((sum, invocation) => {
     const normalInputCost = invocationCost({
       usage: { ...invocation, outputTokens: 0 },
@@ -269,6 +269,8 @@ var MODEL_NOTES_SOURCE_URLS = [
 var PRICING = {
   standard: {
     "gpt-6.2-sol": withLongContext({ input: 2, cachedInput: 0.1, cacheWrite: 2.5, output: 10 }),
+    // GPT-6.3 Astra keeps GPT-6.2 Astra pricing (launch coverage 2026-12-11; official page not fetchable here).
+    "gpt-6.3-astra": withLongContext({ input: 8, cachedInput: 0.4, cacheWrite: 10, output: 40 }),
     "gpt-6.2-astra": withLongContext({ input: 8, cachedInput: 0.4, cacheWrite: 10, output: 40 }),
     "gpt-6.1-sol": withLongContext({ input: 2, cachedInput: 0.1, cacheWrite: 2.5, output: 10 }),
     "gpt-6-sol": withLongContext({ input: 2, cachedInput: 0.2, cacheWrite: 2.5, output: 10 }),
@@ -300,6 +302,7 @@ var PRICING = {
   },
   batch: {
     "gpt-6.2-sol": withLongContext({ input: 1, cachedInput: 0.05, cacheWrite: 1.25, output: 5 }),
+    "gpt-6.3-astra": withLongContext({ input: 4, cachedInput: 0.2, cacheWrite: 5, output: 20 }),
     "gpt-6.2-astra": withLongContext({ input: 4, cachedInput: 0.2, cacheWrite: 5, output: 20 }),
     "gpt-6.1-sol": withLongContext({ input: 1, cachedInput: 0.05, cacheWrite: 1.25, output: 5 }),
     "gpt-6-sol": withLongContext({ input: 1, cachedInput: 0.1, cacheWrite: 1.25, output: 5 }),
@@ -350,6 +353,7 @@ var PRICING = {
   },
   priority: {
     "gpt-6.2-sol": withLongContext({ input: 4, cachedInput: 0.2, cacheWrite: 5, output: 20 }),
+    "gpt-6.3-astra": withLongContext({ input: 16, cachedInput: 0.8, cacheWrite: 20, output: 80 }),
     "gpt-6.2-astra": withLongContext({ input: 16, cachedInput: 0.8, cacheWrite: 20, output: 80 }),
     "gpt-6.1-sol": withLongContext({ input: 4, cachedInput: 0.2, cacheWrite: 5, output: 20 }),
     "gpt-6-sol": withLongContext({ input: 4, cachedInput: 0.4, cacheWrite: 5, output: 20 }),
@@ -587,6 +591,7 @@ function localDateTime(date, timezone) {
 function normalizeModel(model) {
   const normalized = model.trim();
   for (const base of [
+    "gpt-6.3-astra",
     "gpt-6.2-sol",
     "gpt-6.2-astra",
     "gpt-6.1-sol",

@@ -37,7 +37,7 @@
     "brands:migrate:v2": "tsx src/ops/migrate-public-brands-v2.ts"
   },
   "dependencies": {
-    "@openai/codex-sdk": "0.169.0",
+    "@openai/codex-sdk": "0.177.3",
     "@prisma/client": "^6.6.0",
     "chardet": "^2.2.0",
     "cors": "^2.8.5",

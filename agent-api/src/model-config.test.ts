@@ -6,6 +6,14 @@ import {
 } from "./model-config.js";
 
 describe("model-config", () => {
+  it("normalizes GPT-6.3 Astra efforts to medium by default and drops unsupported levels", () => {
+    expect(normalizeReasoningEffortForModel("gpt-6.3-astra", "high")).toBe("high");
+    expect(normalizeReasoningEffortForModel("gpt-6.3-astra", "ultra")).toBe("ultra");
+    expect(normalizeReasoningEffortForModel("gpt-6.3-astra", undefined)).toBe("medium");
+    expect(normalizeReasoningEffortForModel("gpt-6.3-astra", "none")).toBe("medium");
+    expect(normalizeReasoningEffortForModel("gpt-6.3-astra", "persistent" as never)).toBe("medium");
+  });
+
   it.each(["gpt-6.2-sol", "gpt-6.2-astra"])("normalizes %s efforts using the verified Codex capabilities", (id) => {
     expect(normalizeReasoningEffortForModel(id, "high")).toBe("high");
     expect(normalizeReasoningEffortForModel(id, "ultra")).toBe("ultra");

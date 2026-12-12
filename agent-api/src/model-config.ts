@@ -58,6 +58,14 @@ const DEFAULT_MODEL_CONFIG: ModelConfig = {
 };
 
 const MODEL_CONFIGS: Record<string, ModelConfig> = {
+  // Codex >= 0.177.0. The catalog also offers a "persistent" effort (runs up to 24h);
+  // it is deliberately not supported here.
+  "gpt-6.3-astra": {
+    label: "GPT-6.3 Astra",
+    reasoningEfforts: GPT_56_SOL_TERRA_EFFORTS,
+    defaultReasoningEffort: "medium",
+    contextLimit: 1_050_000
+  },
   "gpt-6.2-sol": {
     label: "GPT-6.2 Sol",
     reasoningEfforts: GPT_56_SOL_TERRA_EFFORTS,

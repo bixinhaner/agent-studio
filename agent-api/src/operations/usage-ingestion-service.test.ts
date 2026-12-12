@@ -20,8 +20,8 @@ const profile: CostProfileRecord = {
 };
 
 describe("UsageIngestionService", () => {
-  it("prices GPT-6.2 Astra cached reads and long context at the 272K boundary", () => {
-    const astra62: CostProfileRecord = { ...profile, model: "gpt-6.2-astra",
+  it.each(["gpt-6.2-astra", "gpt-6.3-astra"])("prices %s cached reads and long context at the 272K boundary", (model) => {
+    const astra62: CostProfileRecord = { ...profile, model,
       inputTokenPrice: "8", cachedInputTokenPrice: "0.4", cacheWriteTokenPrice: "10", outputTokenPrice: "40",
       internalCostMultiplier: "0.1", longContextThresholdTokens: 272000,
       longContextInputMultiplier: "2", longContextOutputMultiplier: "1.5" };
