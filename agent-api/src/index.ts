@@ -127,6 +127,7 @@ import { BillingService } from "./billing/service.js";
 import { CodexRuntime } from "./codex-runtime.js";
 import { presentCodexRuntimeError } from "./codex-runtime-user-error.js";
 import { sendBufferContent, sendFileContent } from "./files/raw-content-response.js";
+import { resolveLinkedThreadFileAbsolutePath } from "./files/thread-file-link-fallback.js";
 import { CodexModelCatalogService } from "./codex-model-catalog.js";
 import {
   configureCodexAppServerTelemetry,
@@ -10863,11 +10864,13 @@ async function resolveExistingThreadFileAbsolutePath(input: {
 }): Promise<string> {
   await restoreThreadOffloadedFiles(input.workspacePath);
   if (!trimOrUndefined(input.relativePath)) {
-    return resolveThreadFileAbsolutePath({
-      workspacePath: input.workspacePath,
-      uploadDir: getThreadWorkspaceUploadDir(input.workspacePath, input.threadId),
-      filePath: input.filePath
-    });
+    return resolveLinkedThreadFileAbsolutePath(input.workspacePath, input.filePath, (filePath) =>
+      resolveThreadFileAbsolutePath({
+        workspacePath: input.workspacePath,
+        uploadDir: getThreadWorkspaceUploadDir(input.workspacePath, input.threadId),
+        filePath
+      })
+    );
   }
 
   let firstCandidate: string | undefined;

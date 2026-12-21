@@ -25,6 +25,7 @@ import {
   flattenNodeText,
   isLikelyHttpUrl,
   normalizeMarkdownAssetTarget,
+  assistantMarkdownUrlTransform,
   preprocessAssistantMarkdown,
   resolveAssistantMarkdownImagePreviewPath,
   resolveThreadPreviewPathFromHref
@@ -346,6 +347,7 @@ const PORTAL_COMPONENTS_BY_LANGUAGE = {
 export const AssistantMarkdownText = makeMarkdownText({
   smooth: false,
   preprocess: preprocessAssistantMarkdown,
+  urlTransform: assistantMarkdownUrlTransform,
   rehypePlugins: MARKDOWN_REHYPE_PLUGINS,
   remarkPlugins: MARKDOWN_REMARK_PLUGINS,
   componentsByLanguage: PORTAL_COMPONENTS_BY_LANGUAGE,

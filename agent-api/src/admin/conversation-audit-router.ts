@@ -15,6 +15,7 @@ import {
 import { appConfig } from "../config.js";
 import { getDbClient } from "../db/client.js";
 import { restoreOffloadedThreadFiles } from "../thread-file-offload.js";
+import { resolveLinkedThreadFileAbsolutePath } from "../files/thread-file-link-fallback.js";
 import type { PortalSteerEventRecord } from "../persistence/portal-steer-event-repository.js";
 import type { PortalSendFailureRecord } from "../persistence/portal-send-failure-repository.js";
 import { localWorkspaceSnapshot } from "../local-bridge-audit.js";
@@ -658,11 +659,13 @@ async function resolveExistingThreadFileAbsolutePath(input: {
     });
   });
   if (!trimOrUndefined(input.relativePath)) {
-    return resolveThreadFileAbsolutePath({
-      workspacePath: input.workspacePath,
-      uploadDir: threadScopedWorkspaceUploadDir(input.workspacePath, input.threadId),
-      filePath: input.filePath
-    });
+    return resolveLinkedThreadFileAbsolutePath(input.workspacePath, input.filePath, (filePath) =>
+      resolveThreadFileAbsolutePath({
+        workspacePath: input.workspacePath,
+        uploadDir: threadScopedWorkspaceUploadDir(input.workspacePath, input.threadId),
+        filePath
+      })
+    );
   }
 
   let firstCandidate: string | undefined;

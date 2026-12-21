@@ -1,3 +1,4 @@
+import { defaultUrlTransform, type UrlTransform } from "react-markdown";
 import { apiBase } from "../../lib/api";
 import { expandA2uiBlocks } from "../a2ui/a2ui-markdown";
 import { expandAssistantControlDirectives } from "../markdown/control-directives";
@@ -234,6 +235,11 @@ export function resolveAssistantMarkdownImagePreviewPath(input: {
 }): string | null {
   const normalizedSrc = normalizeMarkdownAssetTarget(input.src);
   if (!normalizedSrc) return null;
+  if (/^sandbox:/i.test(normalizedSrc)) {
+    const scratchDeliverablePath = resolveRuntimeScratchDeliverableHref(normalizedSrc);
+    if (scratchDeliverablePath) return normalizePreviewFilePath(scratchDeliverablePath);
+    return sandboxHrefToWorkspacePath(normalizedSrc) || null;
+  }
 
   const directPreviewPath = resolvePreviewPathFromMarkdownTarget(normalizedSrc);
   if (directPreviewPath) return directPreviewPath;
@@ -335,6 +341,34 @@ export function resolveRuntimeScratchDeliverableHref(href: string): string | nul
   return `outputs/${fileName}${match?.[2] ?? ""}`;
 }
 
+/**
+ * Models write `sandbox:` links as if the conversation workspace were mounted at
+ * `/mnt/data` or at `/` (`sandbox:/mnt/data/report.docx`, `sandbox:/report.docx`).
+ * Map those to workspace-relative paths; keep real server paths (`/var/lib/…`,
+ * knowledge sets under `/usr/local/…`) absolute. Keep in sync with
+ * `normalizeThreadFileLinkPath` in agent-api.
+ */
+const SERVER_ABSOLUTE_PATH_PATTERN = /^\/(?:var|usr|home|opt|srv|root|etc|tmp)\//;
+
+export function sandboxHrefToWorkspacePath(href: string): string {
+  let target = href.trim().replace(/^sandbox:/i, "").trim();
+  target = target.replace(/^\/+mnt\/data(?:\/+|$)/i, "");
+  if (target.startsWith("/") && !SERVER_ABSOLUTE_PATH_PATTERN.test(target)) {
+    target = target.replace(/^\/+/, "");
+  }
+  return normalizePreviewFilePath(decodeMaybeUri(target));
+}
+
+/**
+ * react-markdown blanks every URL whose protocol is not http(s)/mailto/xmpp/irc, which
+ * turned `sandbox:` workspace links into empty hrefs before the link renderer could
+ * map them. Keep those; everything else gets the default sanitising.
+ */
+export const assistantMarkdownUrlTransform: UrlTransform = (url) => {
+  if (/^\s*sandbox:/i.test(url)) return url.trim();
+  return defaultUrlTransform(url);
+};
+
 export function resolveThreadPreviewPathFromHref(href: string, threadId: string): string | null {
   const rawHref = href.trim();
   const normalizedThreadId = threadId.trim();
@@ -345,7 +379,12 @@ export function resolveThreadPreviewPathFromHref(href: string, threadId: string)
   const scratchDeliverablePath = resolveRuntimeScratchDeliverableHref(rawHref);
   if (scratchDeliverablePath) return normalizePreviewFilePath(scratchDeliverablePath);
   if (/^sandbox:/i.test(rawHref)) {
-    return resolveThreadPreviewPathFromHref(rawHref.replace(/^sandbox:/i, ""), threadId);
+    const workspacePath = sandboxHrefToWorkspacePath(rawHref);
+    if (!workspacePath) return null;
+    // A relative sandbox: target always names a file in the conversation workspace,
+    // whatever its extension (zip, bas, mp4…); the server finds it by name if moved.
+    if (!workspacePath.startsWith("/")) return normalizePreviewFilePath(workspacePath);
+    return resolveThreadPreviewPathFromHref(workspacePath, threadId);
   }
 
   const previewPathFromFileContentHref = resolvePreviewPathFromFileContentHref(rawHref);
