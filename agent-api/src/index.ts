@@ -7628,17 +7628,19 @@ async function resolveSessionOptions(
     action: () => Promise<T>,
     metadata?: Record<string, unknown>
   ): Promise<T> => (timing ? timing.time(name, action, metadata) : action());
-  const [providerSnapshot, publishedSystemSettings] = await Promise.all([
+  const [providerSnapshot, publishedSystemSettings, userReasoningEffort] = await Promise.all([
     time("resolve_session_options.resolve_provider_snapshot", () =>
       resolveProviderSnapshot({ existingSnapshot: input.providerSnapshot })
     ),
-    time("resolve_session_options.load_system_settings", () => codexProviders.getPublishedSystemSettings())
+    time("resolve_session_options.load_system_settings", () => codexProviders.getPublishedSystemSettings()),
+    users.getRuntimeReasoningEffort(currentUser.id)
   ]);
   const defaults = resolveManagedCodexDefaults({
     systemSettings: publishedSystemSettings,
     providerSnapshot,
     model: input.model,
     reasoningEffort: input.reasoning_effort,
+    userReasoningEffort,
     runProfile: runtimeProfile
   });
   const enabledSkills = await time("resolve_session_options.resolve_enabled_skills", () =>
@@ -7768,14 +7770,15 @@ async function ensureThreadSessionCore(
   const active = existingSessionId
     ? await time("ensure_thread_session.load_active_session", () => sessions.get(existingSessionId))
     : undefined;
-  const [providerSnapshot, publishedSystemSettings] = await Promise.all([
+  const [providerSnapshot, publishedSystemSettings, userReasoningEffort] = await Promise.all([
     time("ensure_thread_session.resolve_provider_snapshot", () =>
       resolveProviderSnapshot({
         existingSnapshot: active?.providerSnapshot,
         fallbackToLocalAuth: Boolean(active && !active.providerSnapshot)
       })
     ),
-    time("ensure_thread_session.load_system_settings", () => codexProviders.getPublishedSystemSettings())
+    time("ensure_thread_session.load_system_settings", () => codexProviders.getPublishedSystemSettings()),
+    users.getRuntimeReasoningEffort(currentUser.id)
   ]);
 
   const guardedIncomingCodexRunConfig = guardPortalThreadModeChange({
@@ -7864,6 +7867,7 @@ async function ensureThreadSessionCore(
     reasoningEffort: patch?.allow_mode_change
       ? patch.reasoning_effort || thread.reasoningEffort
       : thread.reasoningEffort,
+    userReasoningEffort,
     runProfile: modeSelection.runtimeProfile
   });
   const desiredBaseCodexRunConfig = await time("ensure_thread_session.resolve_knowledge_sets", () =>

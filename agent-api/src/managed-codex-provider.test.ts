@@ -519,6 +519,16 @@ describe("resolveManagedCodexDefaults", () => {
     ).toEqual({ model: "gpt-6-sol", reasoningEffort: "medium" });
   });
 
+  it("applies the effort set for the user, also when the model falls back", () => {
+    const runProfile = { defaultModel: "gpt-6.3-astra", allowedModels: ["gpt-6.3-astra"], defaultReasoningEffort: "medium" };
+    const resolve = (model: string, userReasoningEffort?: string) =>
+      resolveManagedCodexDefaults({ model, reasoningEffort: "medium", userReasoningEffort, runProfile });
+    expect(resolve("gpt-6.3-astra", "high").reasoningEffort).toBe("high");
+    expect(resolve("gpt-6.2-sol", "high")).toEqual({ model: "gpt-6.3-astra", reasoningEffort: "high" });
+    expect(resolve("gpt-6.3-astra").reasoningEffort).toBe("medium");
+    expect(resolve("gpt-6.3-astra", "bogus").reasoningEffort).toBe("medium");
+  });
+
   it("does not constrain when the run profile lists no models", () => {
     expect(
       resolveManagedCodexDefaults({

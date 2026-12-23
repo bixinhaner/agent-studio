@@ -268,6 +268,18 @@ export class UserRepository implements UserRepositoryLike {
   }
 
   /** One query for many users (analytics pages resolve hundreds of ids at once). */
+  /**
+   * Reasoning effort an admin set for one user (`preferences_json.runtime.reasoningEffort`).
+   * Kept out of the user record so it is neither sent to clients nor editable by them.
+   */
+  async getRuntimeReasoningEffort(id: string): Promise<string | undefined> {
+    const normalizedId = trimOrUndefined(id);
+    if (!normalizedId) return undefined;
+    const row = await this.db.user.findUnique({ where: { id: normalizedId } });
+    const effort = asRecord(asRecord(row?.preferencesJson)?.runtime)?.reasoningEffort;
+    return typeof effort === "string" ? trimOrUndefined(effort) : undefined;
+  }
+
   async listByIds(ids: string[]): Promise<AuthenticatedUser[]> {
     const userIds = [...new Set(ids.map((id) => trimOrUndefined(id)).filter((id): id is string => Boolean(id)))];
     if (userIds.length === 0) return [];

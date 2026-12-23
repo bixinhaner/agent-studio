@@ -273,6 +273,15 @@ describe("UserRepository", () => {
     });
   });
 
+  it("reads the runtime reasoning effort without exposing it on the user", async () => {
+    const row = buildUserRow({ id: "user_1", preferencesJson: { runtime: { reasoningEffort: "high" } } });
+    const findUnique = vi.fn(async ({ where }: { where: { id?: string } }) => (where.id === "user_1" ? row : null));
+    const repository = new UserRepository({ user: { findUnique } } as unknown as UserRepositoryDb);
+    await expect(repository.getRuntimeReasoningEffort("user_1")).resolves.toBe("high");
+    await expect(repository.getRuntimeReasoningEffort("missing")).resolves.toBeUndefined();
+    expect(JSON.stringify(await repository.getById("user_1"))).not.toContain("reasoningEffort");
+  });
+
   it("loads many users in one query", async () => {
     const findMany = vi.fn(async () => [buildUserRow({ id: "user_1" }), buildUserRow({ id: "user_2" })]);
     const repository = new UserRepository({ user: { findMany } } as unknown as UserRepositoryDb);

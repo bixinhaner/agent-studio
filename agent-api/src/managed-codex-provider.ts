@@ -362,6 +362,8 @@ export function resolveManagedCodexDefaults(input: {
   providerSnapshot?: ManagedCodexProviderSnapshot | undefined;
   model?: string | undefined;
   reasoningEffort?: ReasoningEffort | undefined;
+  /** Effort an admin set for this user; wins over the thread, the client and the run profile. */
+  userReasoningEffort?: string | undefined;
   /** The run profile's model list wins over a stored or client-sent model outside it. */
   runProfile?: { defaultModel?: string; allowedModels?: string[]; defaultReasoningEffort?: string } | undefined;
 }): { model: string; reasoningEffort: ReasoningEffort } {
@@ -387,7 +389,8 @@ export function resolveManagedCodexDefaults(input: {
   );
   const preferredReasoning = normalizeReasoningEffortForModel(
     preferredModel,
-    input.reasoningEffort ||
+    asReasoningEffort(input.userReasoningEffort) ||
+      input.reasoningEffort ||
       asReasoningEffort(systemDefaults?.reasoningEffort) ||
       input.providerSnapshot?.config.defaultReasoningEffort ||
       appConfig.defaultReasoningEffort
