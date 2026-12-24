@@ -37,7 +37,7 @@ export function ConversationUpstreamWaits(props: { waits: AdminConversationUpstr
             {wait.kinds.map((kind) => (
               <span key={kind} className="admin-turn-outcome-tag">{upstreamWaitKindLabel(kind)}</span>
             ))}
-            <span className="admin-turn-outcome-tag">{wait.resultStatus === "success" ? "最终完成" : wait.resultStatus === "cancelled" ? "已中止" : "最终失败"}</span>
+            <span className="admin-turn-outcome-tag">{wait.resultStatus === "success" ? "最终完成" : wait.resultStatus === "cancelled" ? "已中止" : wait.resultStatus === "client_disconnected" ? "调用方断开" : "最终失败"}</span>
           </div>
           <p className="admin-turn-outcome-reason">
             {`等待 ${wait.count} 次，共 ${formatWaitDuration(wait.totalWaitMs)}。仅管理员可见，用户侧没有提示。`}

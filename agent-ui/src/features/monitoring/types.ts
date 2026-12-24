@@ -30,6 +30,7 @@ export type OperationsInsightsSummary = {
   successfulRequestCount: number;
   failedRequestCount: number;
   cancelledRequestCount: number;
+  callerDisconnectedRequestCount: number;
   /** success / (success + failed); user cancellations are excluded. */
   successRate: number;
   /** Answers delayed because the model service rejected requests and Codex waited to retry. */
@@ -72,6 +73,7 @@ export type OperationsInsightsTrendPoint = {
   successfulRequestCount: number;
   failedRequestCount: number;
   cancelledRequestCount: number;
+  callerDisconnectedRequestCount: number;
   /** success / (success + failed); null on days with no finished answers. */
   successRate: number | null;
   cacheShare: number;

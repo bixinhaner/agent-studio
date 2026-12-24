@@ -43,6 +43,7 @@ const response: OperationsInsightsResponse = {
     successfulRequestCount: 4300,
     failedRequestCount: 100,
     cancelledRequestCount: 14,
+    callerDisconnectedRequestCount: 6,
     successRate: 0.977273,
     avgRequestsPerSession: 3.91,
     avgTokensPerSession: 1,
@@ -79,6 +80,7 @@ const response: OperationsInsightsResponse = {
       successfulRequestCount: 190,
       failedRequestCount: 10,
       cancelledRequestCount: 10,
+      callerDisconnectedRequestCount: 0,
       successRate: 0.95,
       cacheShare: 0.912,
       quotaUsedPercent: null,
@@ -98,6 +100,7 @@ const response: OperationsInsightsResponse = {
       successfulRequestCount: 0,
       failedRequestCount: 0,
       cancelledRequestCount: 2,
+      callerDisconnectedRequestCount: 0,
       successRate: null,
       cacheShare: 0.5,
       quotaUsedPercent: null,
@@ -178,6 +181,7 @@ describe("OperationsAnalyticsView", () => {
     expect(earlier[cacheColumn]).toBe("91.2%");
 
     expect(screen.getByText("97.7%")).toBeTruthy();
+    expect(screen.getByRole("img", { name: /失败 100，用户中止 14，调用方断开 6/ })).toBeTruthy();
     expect(screen.getByRole("img", { name: /回答成功率，2 天/ })).toBeTruthy();
   });
 

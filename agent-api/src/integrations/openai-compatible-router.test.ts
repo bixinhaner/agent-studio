@@ -1,4 +1,6 @@
 import fs from "node:fs/promises";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import express from "express";
 import request from "supertest";
@@ -181,5 +183,96 @@ describe("openai compatible router runtime scope", () => {
       _agentStudioCodexHome: "/tmp/shared-codex-home"
     });
     expect(startCalls[0].codexRunConfig?.additionalDirectories).toEqual(["/knowledge/docs-storage-key"]);
+  });
+
+  it.each([
+    { name: "caller leaves while the answer is running", fails: false, expected: "client_disconnected" },
+    { name: "runtime fails on its own", fails: true, expected: "failed" }
+  ])("records usage as $expected when the $name", async ({ fails, expected }) => {
+    const runtime = {
+      async startThreadWithOptions() {
+        return { id: "codex-thread-1" };
+      },
+      async *runStreamed() {
+        yield* [];
+      }
+    };
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    let finish!: () => void;
+    const finished = new Promise<void>((resolve) => { finish = resolve; });
+    let record!: (status: string | undefined) => void;
+    const recorded = new Promise<string | undefined>((resolve) => { record = resolve; });
+    const app = express();
+    app.use(express.json());
+    app.use(createOpenAICompatibleRouter({
+      runtime,
+      integrationsDb: {
+        integrationInstance: {
+          findMany: async () => [{ id: "i-1", organizationId: "org-1", type: "openai_compatible_api", slug: "api", name: "API", status: "active" }]
+        },
+        integrationInstanceConfig: {
+          findMany: async () => [{ integrationInstanceId: "i-1", config: { agentModeId: "support" } }]
+        },
+        integrationInstanceSecret: {
+          findMany: async () => [{ integrationInstanceId: "i-1", secretState: { apiKey: "test-key" } }]
+        }
+      },
+      agentModes: {
+        get: async () => ({ id: "support", name: "Support", status: "active", runProfileId: "p-1", instructionSources: [] })
+      },
+      runProfiles: {
+        get: async () => ({
+          id: "p-1",
+          status: "active",
+          defaultModel: "gpt-5-mini",
+          allowedModels: ["gpt-5-mini"],
+          defaultReasoningEffort: "medium",
+          sandboxMode: "workspace-write",
+          approvalPolicy: "never",
+          networkAccessEnabled: true,
+          webSearchMode: "disabled"
+        })
+      },
+      knowledgeSets: { list: async () => [] },
+      knowledgeSetStorage: { resolveReadableMountPath: (key) => `/knowledge/${key}` },
+      codexExecution: {
+        collectFromRuntime: async () => {
+          started();
+          if (fails) throw new Error("model failed");
+          await finished;
+          return { answer: "late" };
+        }
+      },
+      usageRecorder: {
+        recordCodexUsage: async (input) => {
+          record(input.resultStatus);
+        }
+      },
+      sessionWorkspaceRoot: await makeTempDir(),
+      defaultModel: "gpt-5-mini",
+      defaultReasoningEffort: "medium"
+    } as Parameters<typeof createOpenAICompatibleRouter>[0]));
+    const server = app.listen(0, "127.0.0.1");
+    try {
+      await new Promise((resolve) => server.once("listening", resolve));
+      const call = http.request({
+        host: "127.0.0.1",
+        port: (server.address() as AddressInfo).port,
+        path: "/chat/completions",
+        method: "POST",
+        headers: { authorization: "Bearer test-key", "content-type": "application/json" }
+      });
+      call.on("error", () => undefined);
+      call.on("response", (response) => response.resume());
+      call.end(JSON.stringify({ messages: [{ role: "user", content: "hello" }] }));
+      await running;
+      if (!fails) call.destroy();
+      expect(await recorded).toBe(expected);
+    } finally {
+      finish();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

@@ -7,7 +7,7 @@ import type { CodexQuotaSnapshotRecord } from "../persistence/codex-quota-snapsh
 import { usageCacheShare, usageTotalTokens } from "../operations/usage-metrics.js";
 import { DEFAULT_CODEX_QUOTA_SNAPSHOT_INTERVAL_MS } from "../operations/codex-quota-snapshot-service.js";
 import { CODEX_BACKGROUND_FEATURE_TYPE } from "../operations/codex-background-usage.js";
-import { USAGE_RESULT_CANCELLED, isUsageFailure } from "../operations/usage-result-status.js";
+import { USAGE_RESULT_CANCELLED, USAGE_RESULT_CLIENT_DISCONNECTED, isUsageFailure } from "../operations/usage-result-status.js";
 
 export type OperationsInsightsFilters = {
   days: number;
@@ -53,11 +53,13 @@ export type OperationsInsightsSummary = {
   estimatedCost: string;
   internalCost: string;
   incompleteCostRequestCount: number;
-  /** Business requests by outcome; user-stopped turns are neither successes nor failures. */
+  /** Business requests by outcome; user-stopped and caller-disconnected turns are neither successes nor failures. */
   successfulRequestCount: number;
   failedRequestCount: number;
   cancelledRequestCount: number;
-  /** success / (success + failed); user cancellations are excluded. */
+  /** External systems that closed the connection before the answer was ready. */
+  callerDisconnectedRequestCount: number;
+  /** success / (success + failed); user cancellations and caller disconnects are excluded. */
   successRate: number;
   /** Answers delayed because the model service rejected requests and Codex waited to retry (admin only). */
   upstreamWaitedRequestCount: number;
@@ -99,6 +101,8 @@ export type OperationsInsightsTrendPoint = {
   successfulRequestCount: number;
   failedRequestCount: number;
   cancelledRequestCount: number;
+  /** External systems that closed the connection before the answer was ready. */
+  callerDisconnectedRequestCount: number;
   /** success / (success + failed); null on days with no finished answers. */
   successRate: number | null;
   cacheShare: number;
@@ -934,6 +938,9 @@ export function buildOperationsInsights(input: BuildOperationsInsightsInput): Op
   const successfulRequestCount = summaryRequests.filter((record) => record.resultStatus === "success").length;
   const failedRequestCount = summaryRequests.filter((record) => isUsageFailure(record.resultStatus)).length;
   const cancelledRequestCount = summaryRequests.filter((record) => record.resultStatus === USAGE_RESULT_CANCELLED).length;
+  const callerDisconnectedRequestCount = summaryRequests.filter(
+    (record) => record.resultStatus === USAGE_RESULT_CLIENT_DISCONNECTED
+  ).length;
   const upstreamWaitedRequests = summaryRequests.filter((record) => record.upstreamWaitCount > 0);
   const upstreamWaitCount = upstreamWaitedRequests.reduce((sum, record) => sum + record.upstreamWaitCount, 0);
   const upstreamWaitTotalMs = upstreamWaitedRequests.reduce((sum, record) => sum + record.upstreamWaitMs, 0);
@@ -951,6 +958,7 @@ export function buildOperationsInsights(input: BuildOperationsInsightsInput): Op
       successfulRequestCount: number;
       failedRequestCount: number;
       cancelledRequestCount: number;
+      callerDisconnectedRequestCount: number;
       sessionIds: Set<string>;
       userIds: Set<string>;
       organizationIds: Set<string>;
@@ -1134,6 +1142,7 @@ export function buildOperationsInsights(input: BuildOperationsInsightsInput): Op
         successfulRequestCount: 0,
         failedRequestCount: 0,
         cancelledRequestCount: 0,
+        callerDisconnectedRequestCount: 0,
         sessionIds: new Set<string>(),
         userIds: new Set<string>(),
         organizationIds: new Set<string>(),
@@ -1149,6 +1158,7 @@ export function buildOperationsInsights(input: BuildOperationsInsightsInput): Op
     if (record.countsAsRequest) {
       if (record.resultStatus === "success") trend.successfulRequestCount += 1;
       else if (record.resultStatus === USAGE_RESULT_CANCELLED) trend.cancelledRequestCount += 1;
+      else if (record.resultStatus === USAGE_RESULT_CLIENT_DISCONNECTED) trend.callerDisconnectedRequestCount += 1;
       else if (isUsageFailure(record.resultStatus)) trend.failedRequestCount += 1;
     }
     trend.inputTokens += record.inputTokens;
@@ -1332,6 +1342,7 @@ export function buildOperationsInsights(input: BuildOperationsInsightsInput): Op
       successfulRequestCount: bucket.successfulRequestCount,
       failedRequestCount: bucket.failedRequestCount,
       cancelledRequestCount: bucket.cancelledRequestCount,
+      callerDisconnectedRequestCount: bucket.callerDisconnectedRequestCount,
       successRate:
         bucket.successfulRequestCount + bucket.failedRequestCount
           ? formatRatio(bucket.successfulRequestCount / (bucket.successfulRequestCount + bucket.failedRequestCount))
@@ -1381,6 +1392,7 @@ export function buildOperationsInsights(input: BuildOperationsInsightsInput): Op
       successfulRequestCount,
       failedRequestCount,
       cancelledRequestCount,
+      callerDisconnectedRequestCount,
       successRate: formatRatio(
         successfulRequestCount + failedRequestCount ? successfulRequestCount / (successfulRequestCount + failedRequestCount) : 0
       ),

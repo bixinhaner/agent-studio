@@ -17,7 +17,8 @@ const WINDOW_OPTIONS = [
 const EXECUTION_FILTERS = [
   { label: "全部生成态", value: "all" },
   { label: "生成成功", value: "success" },
-  { label: "生成失败", value: "failed" }
+  { label: "生成失败", value: "failed" },
+  { label: "调用方断开", value: "client_disconnected" }
 ] as const;
 
 const DELIVERY_FILTERS = [
@@ -58,7 +59,7 @@ function formatDuration(value: number | undefined): string {
 }
 
 function executionLabel(value: string): string {
-  return value === "success" ? "生成成功" : value === "failed" ? "生成失败" : value || "未知";
+  return value === "success" ? "生成成功" : value === "failed" ? "生成失败" : value === "client_disconnected" ? "调用方断开" : value || "未知";
 }
 
 function executionColor(value: string): "success" | "error" | "default" {

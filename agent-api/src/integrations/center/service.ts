@@ -28,7 +28,7 @@ import type { PolicyService } from "../../resources/policy-service.js";
 import { ActionConnectorIntegrationAdapter, normalizeActionConnectorApiProfile } from "./action-connector-adapter.js";
 import { CrestCrmIntegrationAdapter } from "./crest-crm-adapter.js";
 import { DingTalkIntegrationAdapter, type IntegrationValidationOutcome } from "./dingtalk-adapter.js";
-import { USAGE_RESULT_CANCELLED, isUsageFailure } from "../../operations/usage-result-status.js";
+import { USAGE_RESULT_CANCELLED, USAGE_RESULT_CLIENT_DISCONNECTED, isUsageFailure } from "../../operations/usage-result-status.js";
 import { OpenAICodexIntegrationAdapter } from "./openai-codex-adapter.js";
 import { OpenAICompatibleApiIntegrationAdapter } from "./openai-compatible-api-adapter.js";
 import type { ZendeskOverview } from "../zendesk/types.js";
@@ -618,6 +618,8 @@ export function createIntegrationCenterService(options: {
         return "生成失败";
       case USAGE_RESULT_CANCELLED:
         return "用户中止";
+      case USAGE_RESULT_CLIENT_DISCONNECTED:
+        return "调用方断开";
       default:
         return key;
     }
@@ -1255,7 +1257,7 @@ export function createIntegrationCenterService(options: {
           totalRequests,
           successCount,
           failureCount,
-          successRate: roundRatio(successCount, totalRequests),
+          successRate: roundRatio(successCount, successCount + failureCount),
           deliverySuccessCount,
           deliveryFailureCount,
           deliverySuccessRate: roundRatio(deliverySuccessCount, totalRequests),

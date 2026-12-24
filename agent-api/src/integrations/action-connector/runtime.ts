@@ -119,6 +119,8 @@ export type ActionConnectorCodexRunnerInput = {
   delegationHeaderValue: string;
   request: ActionConnectorChatRequest;
   signal?: AbortSignal;
+  /** The external caller's connection. Unset for internal runs, whose own timeouts stay failures. */
+  callerDisconnectSignal?: AbortSignal;
   emit(event: AgentStreamEvent): void;
   /** Internal: Codex is waiting out an upstream model rejection. Never sent to the client. */
   onUpstreamWait?(notice: UpstreamWaitNotice): void;
@@ -195,6 +197,7 @@ export class ActionConnectorRuntimeService {
     authorizedToolPolicy?: Pick<ActionConnectorConfig["policy"], "allowedMethods"> &
       Partial<Pick<ActionConnectorConfig["policy"], "blockedPathPrefixes" | "toolTimeoutSeconds" | "maxResponseBytes">>;
     signal?: AbortSignal;
+    callerDisconnectSignal?: AbortSignal;
     emit(event: AgentStreamEvent): void;
     onUpstreamWait?(notice: UpstreamWaitNotice): void;
   }): Promise<void> {
@@ -232,6 +235,7 @@ export class ActionConnectorRuntimeService {
       delegationHeaderValue: input.delegationHeaderValue,
       request,
       signal: input.signal,
+      callerDisconnectSignal: input.callerDisconnectSignal,
       emit: input.emit,
       onUpstreamWait: input.onUpstreamWait
     });

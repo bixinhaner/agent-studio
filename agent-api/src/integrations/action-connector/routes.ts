@@ -204,6 +204,7 @@ export function createActionConnectorRuntimeRouter(options: {
         delegationHeaderValue,
         request,
         signal: lifecycle.signal,
+        callerDisconnectSignal: lifecycle.signal,
         emit: (event) => {
           sendAgentEvent(res, event);
           lifecycle.recordSentEvent(event.type);

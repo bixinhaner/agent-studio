@@ -16,6 +16,7 @@ import {
 import type { CodexExecutionService } from "../operations/codex-execution-service.js";
 import type { RecordCodexUsageInput } from "../operations/usage-recorder.js";
 import { buildIntegrationAgentWorkspacePath } from "../runtime-scope-resolver.js";
+import { USAGE_RESULT_CLIENT_DISCONNECTED } from "../operations/usage-result-status.js";
 
 const OPENAI_COMPATIBLE_API_TYPE = "openai_compatible_api";
 const OPENAI_COMPATIBLE_PROVIDER_SCOPE = "openai-compatible";
@@ -718,6 +719,11 @@ export function createOpenAICompatibleRouter(options: OpenAICompatibleRouterOpti
       recordedUsage = true;
       deliveryStatus = nextDeliveryStatus;
       responseCompletedAtMs = responseCompletedAtMs ?? Date.now();
+      // Still running with no error of its own: the caller left before the answer was ready.
+      const resultStatus =
+        nextDeliveryStatus !== "delivered" && executionStatus === "failed" && errorMessage === undefined
+          ? USAGE_RESULT_CLIENT_DISCONNECTED
+          : executionStatus;
       void options.usageRecorder.recordCodexUsage({
         organizationId: trimOrUndefined(authenticated.instance.organizationId),
         sessionId: completionId,
@@ -725,7 +731,7 @@ export function createOpenAICompatibleRouter(options: OpenAICompatibleRouterOpti
         featureType: "external_openai_api",
         usage,
         codexThreadId: runtimeCodexThreadId,
-        resultStatus: executionStatus,
+        resultStatus,
         createdAt: new Date(startedAtMs),
         metadata: buildExternalApiUsageMetadata({
           authenticated,
@@ -735,7 +741,7 @@ export function createOpenAICompatibleRouter(options: OpenAICompatibleRouterOpti
           clientIp: resolveClientIp(req),
           selectedModel,
           selectedReasoningEffort,
-          executionStatus,
+          executionStatus: resultStatus,
           deliveryStatus,
           responseMode,
           requestAborted,

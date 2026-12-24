@@ -420,7 +420,7 @@ function TrendTable(props: { rows: OperationsInsightsTrendPoint[] }) {
               <td>{formatCount(row.requestCount)}</td>
               <td>
                 <Tooltip
-                  title={`成功 ${formatCount(row.successfulRequestCount)} · 失败 ${formatCount(row.failedRequestCount)} · 用户中止 ${formatCount(row.cancelledRequestCount)}`}
+                  title={`成功 ${formatCount(row.successfulRequestCount)} · 失败 ${formatCount(row.failedRequestCount)} · 用户中止 ${formatCount(row.cancelledRequestCount)} · 调用方断开 ${formatCount(row.callerDisconnectedRequestCount)}`}
                 >
                   <span className="ops-analytics-rate-cell">
                     {row.successRate === null ? "—" : formatPercent(row.successRate)}
@@ -819,7 +819,7 @@ export function OperationsAnalyticsView() {
       ? "当前价值为 0，说明模型定价尚未配置或未命中成本档。"
       : "价值按每 1M tokens 的模型定价折算；内部价值 = 预估价值 × 内部成本系数。";
   const summary = data?.summary;
-  const finishedAnswers = summary ? summary.successfulRequestCount + summary.failedRequestCount + summary.cancelledRequestCount : 0;
+  const finishedAnswers = summary ? summary.successfulRequestCount + summary.failedRequestCount + summary.cancelledRequestCount + summary.callerDisconnectedRequestCount : 0;
 
   return (
     <div className="admin-page-container ops-analytics-page">
@@ -930,17 +930,18 @@ export function OperationsAnalyticsView() {
               value={summary.successfulRequestCount + summary.failedRequestCount ? formatPercent(summary.successRate) : "—"}
               caption={
                 summary.upstreamWaitedRequestCount
-                  ? `成功 ÷（成功 + 失败），用户中止不计入；${formatCount(summary.upstreamWaitedRequestCount)} 个回答因模型繁忙等待重试 ${formatCount(summary.upstreamWaitCount ?? 0)} 次，约 ${formatCount(Math.round((summary.upstreamWaitTotalMs ?? 0) / 60_000))} 分钟`
-                  : "成功 ÷（成功 + 失败），用户中止不计入"
+                  ? `成功 ÷（成功 + 失败），用户中止和调用方断开不计入；${formatCount(summary.upstreamWaitedRequestCount)} 个回答因模型繁忙等待重试 ${formatCount(summary.upstreamWaitCount ?? 0)} 次，约 ${formatCount(Math.round((summary.upstreamWaitTotalMs ?? 0) / 60_000))} 分钟`
+                  : "成功 ÷（成功 + 失败），用户中止和调用方断开不计入"
               }
               bar={
                 finishedAnswers
                   ? {
-                      label: `成功 ${formatCount(summary.successfulRequestCount)}，失败 ${formatCount(summary.failedRequestCount)}，用户中止 ${formatCount(summary.cancelledRequestCount)}`,
+                      label: `成功 ${formatCount(summary.successfulRequestCount)}，失败 ${formatCount(summary.failedRequestCount)}，用户中止 ${formatCount(summary.cancelledRequestCount)}，调用方断开 ${formatCount(summary.callerDisconnectedRequestCount)}`,
                       segments: [
                         { key: "success", share: summary.successfulRequestCount / finishedAnswers, label: `成功 ${formatCount(summary.successfulRequestCount)}` },
                         { key: "failed", share: summary.failedRequestCount / finishedAnswers, label: `失败 ${formatCount(summary.failedRequestCount)}` },
-                        { key: "cancelled", share: summary.cancelledRequestCount / finishedAnswers, label: `用户中止 ${formatCount(summary.cancelledRequestCount)}` }
+                        { key: "cancelled", share: summary.cancelledRequestCount / finishedAnswers, label: `用户中止 ${formatCount(summary.cancelledRequestCount)}` },
+                        { key: "disconnected", share: summary.callerDisconnectedRequestCount / finishedAnswers, label: `调用方断开 ${formatCount(summary.callerDisconnectedRequestCount)}` }
                       ]
                     }
                   : undefined
@@ -948,7 +949,8 @@ export function OperationsAnalyticsView() {
               stats={[
                 { label: "成功", value: formatCount(summary.successfulRequestCount) },
                 { label: "失败", value: formatCount(summary.failedRequestCount) },
-                { label: "用户中止", value: formatCount(summary.cancelledRequestCount) }
+                { label: "用户中止", value: formatCount(summary.cancelledRequestCount) },
+                { label: "调用方断开", value: formatCount(summary.callerDisconnectedRequestCount), title: "外部系统在回答完成前断开连接，通常是对方设置的超时" }
               ]}
             />
             <SummaryCard
@@ -1016,7 +1018,7 @@ export function OperationsAnalyticsView() {
                     <OperationsTrendCharts rows={data.trends} />
                     <TableShell
                       title="每日明细"
-                      subtitle="按本地时区汇总；成功率不含用户中止，悬停可看成功、失败、中止次数。周额度来自上游小时快照，未采集时显示 —。"
+                      subtitle="按本地时区汇总；成功率不含用户中止和调用方断开，悬停可看各类次数。周额度来自上游小时快照，未采集时显示 —。"
                     >
                       <TrendTable rows={data.trends} />
                     </TableShell>

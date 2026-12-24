@@ -563,8 +563,8 @@ describe("buildOperationsInsights", () => {
     expect(response.sessions).toMatchObject({ totalItems: 1, items: [expect.objectContaining({ sessionId: "session-a", requestCount: 1 })] });
   });
 
-  it("reports user-stopped answers separately from failed answers", () => {
-    const statuses = ["success", "success", "success", "failed", "cancelled", "cancelled"];
+  it("reports user-stopped and caller-disconnected answers separately from failed answers", () => {
+    const statuses = ["success", "success", "success", "failed", "cancelled", "cancelled", "client_disconnected"];
     const usageEvents = [
       ...statuses.map((resultStatus, index) => makeUsageEvent({
         id: `evt-${index}`,
@@ -619,20 +619,22 @@ describe("buildOperationsInsights", () => {
     });
 
     expect(response.summary).toMatchObject({
-      totalRequests: 7,
+      totalRequests: 8,
       successfulRequestCount: 3,
       failedRequestCount: 1,
       cancelledRequestCount: 3,
+      callerDisconnectedRequestCount: 1,
       successRate: 0.75
     });
     // Days follow the local time zone: 20:00 UTC on 04-15 is 04-16 in Shanghai.
     expect(response.trends).toEqual([
       expect.objectContaining({
         day: "2026-04-15",
-        requestCount: 6,
+        requestCount: 7,
         successfulRequestCount: 3,
         failedRequestCount: 1,
         cancelledRequestCount: 2,
+        callerDisconnectedRequestCount: 1,
         successRate: 0.75,
         cacheShare: 0.6
       }),

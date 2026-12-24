@@ -4449,6 +4449,8 @@ type CodexChannelTurnInput = {
   signal?: AbortSignal;
   /** Fires only on the user's explicit stop; a failed turn after it is recorded as `cancelled`. */
   userCancelSignal?: AbortSignal;
+  /** Fires only when an external caller's connection closed; the aborted turn is recorded as `client_disconnected`. */
+  callerDisconnectSignal?: AbortSignal;
   emptyAnswerText: string;
   locale?: string;
   projectionOptions?: ConstructorParameters<typeof CodexRunProjection>[0];
@@ -4498,7 +4500,10 @@ async function runCodexChannelTurn(input: CodexChannelTurnInput): Promise<CodexC
   ) => {
     turnUsageRecorded = true;
     const failureKind = runtimeResultStatus === "failed" ? classifyUpstreamTransientError(error) : undefined;
-    const resultStatus = usageResultStatusForTurn(runtimeResultStatus, input.userCancelSignal);
+    const resultStatus = usageResultStatusForTurn(runtimeResultStatus, input.userCancelSignal, {
+      disconnectSignal: input.callerDisconnectSignal,
+      error
+    });
     const codexThreadId = usage.codexThreadId ?? currentSession.codexThreadId;
     const extraMetadata =
       typeof input.usageMetadata === "function"
@@ -6176,6 +6181,7 @@ async function runActionConnectorCodexChatUnlocked(input: ActionConnectorCodexRu
     },
     usageSource: "action_connector_chat_stream",
     userCancelSignal: explicitCancel.signal,
+    callerDisconnectSignal: input.callerDisconnectSignal,
     usageMetadata: {
       channel: ACTION_CONNECTOR_CHANNEL,
       integrationInstanceId: input.connector.id,

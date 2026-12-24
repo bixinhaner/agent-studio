@@ -95,10 +95,10 @@ export const TREND_CHARTS: ChartSpec[] = [
     value: (row) => row.successRate,
     format: (value) => percent(value),
     tick: (value) => percent(value, 0),
-    summary: "成功 ÷（成功 + 失败），不含用户中止；纵轴不从 0 开始",
+    summary: "成功 ÷（成功 + 失败），不含用户中止和调用方断开；纵轴不从 0 开始",
     domain: percentDomain,
     detail: (row) =>
-      `成功 ${countFormat.format(row.successfulRequestCount)} · 失败 ${countFormat.format(row.failedRequestCount)} · 中止 ${countFormat.format(row.cancelledRequestCount)}`,
+      `成功 ${countFormat.format(row.successfulRequestCount)} · 失败 ${countFormat.format(row.failedRequestCount)} · 中止 ${countFormat.format(row.cancelledRequestCount)} · 调用方断开 ${countFormat.format(row.callerDisconnectedRequestCount)}`,
   },
   {
     key: "cacheShare",
