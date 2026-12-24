@@ -117,4 +117,13 @@ describe("portal i18n", () => {
       expect(window.localStorage.getItem("agent-studio.portal.locale.v2:customer-b")).toBeNull();
     });
   });
+
+  it("uses the singular word for one", () => {
+    const Counts = () => {
+      const { t } = usePortalI18n();
+      return <p>{[1, 2].map((count) => t("process.count.imageInspect", { count })).join(" / ")}</p>;
+    };
+    render(<PortalI18nProvider defaultLocale="en" languageSwitcherEnabled={false}><Counts /></PortalI18nProvider>);
+    expect(screen.getByText("Viewed 1 image / Viewed 2 images")).toBeTruthy();
+  });
 });

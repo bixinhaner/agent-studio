@@ -775,21 +775,50 @@
   outline: 2px solid var(--brand-primary, #ff3600);
 }
 :root[data-portal-theme="dark"] .markdown-mermaid-block {
-  border: 1px solid var(--portal-line);
-  background: var(--portal-surface-1);
+  border: 1px solid var(--portal-line, var(--portal-line));
+  background: var(--portal-surface-1, var(--portal-surface-1));
 }
 :root[data-portal-theme="dark"] .markdown-mermaid-status {
-  color: var(--portal-text-2);
+  color: var(--portal-text-2, var(--portal-text-2));
 }
-:root[data-portal-theme="dark"] .markdown-mermaid-block-error {
-  border-color: #413333;
-  background: #271314;
+:root[data-portal-theme="dark"] .markdown-mermaid-tools button,
+:root[data-portal-theme="dark"] .markdown-mermaid-viewer-bar button {
+  border: 0;
+  background: transparent;
+  color: var(--portal-text-2, var(--portal-text-2));
 }
-:root[data-portal-theme="dark"] .markdown-mermaid-block-error .markdown-mermaid-status {
-  color: #e65757;
+:root[data-portal-theme="dark"] .markdown-mermaid-tools button:hover,
+:root[data-portal-theme="dark"] .markdown-mermaid-viewer-bar button:hover {
+  background: var(--portal-surface-3, var(--portal-surface-3));
+  color: var(--portal-text-1, #d7dbe3);
 }
-:root[data-portal-theme="dark"] .markdown-mermaid-error-detail {
-  color: #e25a5a;
+:root[data-portal-theme="dark"] .markdown-mermaid-tools button:focus-visible,
+:root[data-portal-theme="dark"] .markdown-mermaid-viewer-bar button:focus-visible,
+:root[data-portal-theme="dark"] .markdown-mermaid-viewer-stage:focus-visible {
+  outline: 2px solid var(--brand-primary, #ff3600);
+}
+:root[data-portal-theme="dark"] .markdown-mermaid-source {
+  background: transparent;
+  color: var(--portal-text-1, #d7dbe3);
+}
+:root[data-portal-theme="dark"] .markdown-mermaid-viewer {
+  border: 1px solid var(--portal-line, var(--portal-line));
+  background: var(--portal-surface-1, var(--portal-surface-1));
+  color: var(--portal-text-1, #d7dbe3);
+}
+:root[data-portal-theme="dark"] .markdown-mermaid-viewer::backdrop {
+  background: rgba(53, 58, 80, 0.6);
+}
+:root[data-portal-theme="dark"] .markdown-mermaid-viewer-bar {
+  border-bottom: 1px solid var(--portal-line, var(--portal-line));
+}
+:root[data-portal-theme="dark"] .markdown-mermaid-viewer-scale {
+  color: var(--portal-text-2, var(--portal-text-2));
+}
+@media (max-width: 768px) {
+:root[data-portal-theme="dark"] .markdown-mermaid-viewer {
+  border: 0;
+}
 }
 :root[data-portal-theme="dark"] .thread-running-indicator {
   border: 2px solid #0f766e;

@@ -1,6 +1,6 @@
-import { type ComponentProps, type FC, useContext, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, type FC, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { type ThreadMessage } from "@assistant-ui/react";
-import { AlertCircleIcon, BrainIcon, CheckIcon, ChevronDownIcon, PackageIcon, SparklesIcon } from "lucide-react";
+import { AlertCircleIcon, BrainIcon, CheckIcon, ChevronDownIcon, CirclePauseIcon, PackageIcon, SparklesIcon } from "lucide-react";
 import { useAuiState } from "@assistant-ui/store";
 import { Popover } from "antd";
 import { ArtifactFileList } from "../artifacts/ArtifactFileList";
@@ -15,6 +15,8 @@ import {
   summarizeAssistantProcess,
   SUMMARIZED_PROCESS_PART_NAMES
 } from "./assistant-process-summary";
+import { answerDurationMs, answerOutcome, isStoppedPlaceholder, questionAskedAt } from "./answer-outcome";
+import { InlineRichText } from "./InlineRichText";
 import { isLocalToolPart } from "./workbench/local-tool-parts";
 import { asRecord, shorten } from "./portal-value-utils";
 import { type RuntimeSkillOption } from "./portal-types";
@@ -32,7 +34,9 @@ export const PROCESS_STEP_TITLE_ZH: Record<string, string> = {
   "Workspace operation completed": "工作区操作完成",
   "Processing step": "处理步骤",
   "Reasoning summary": "推理摘要",
-  "Tool step completed": "工具步骤完成"
+  "Tool step completed": "工具步骤完成",
+  "Waiting before continuing": "等待后继续",
+  "Review mode updated": "更新审阅状态"
 };
 
 export function isSummarizedProcessContentPart(part: unknown): boolean {
@@ -216,7 +220,6 @@ export function processSummarySegments(summary: AssistantProcessSummary, t: Port
   const segments = processCountSegments(summary.counts, t);
   if (summary.devices.length > 0) segments.push(t("process.onDevice", { device: summary.devices.join(", ") }));
   if (summary.sourceCount > 0) segments.push(t("process.sources", { count: summary.sourceCount }));
-  if (summary.durationMs) segments.push(t("process.duration", { duration: formatProcessDuration(summary.durationMs, t) }));
   return segments;
 }
 
@@ -289,7 +292,7 @@ export const ProcessPhases: FC<{ phases: AssistantProcessPhase[]; showRawDetail:
     <ol className="assistant-process-phases">
       {phases.map((phase) => (
         <li key={phase.id} className="assistant-process-phase">
-          {phase.text ? <p className="assistant-process-phase-text">{phase.text}</p> : null}
+          {phase.text ? <p className="assistant-process-phase-text"><InlineRichText text={phase.text} /></p> : null}
           {phase.steps.length > 0 ? <ProcessPhaseSteps steps={phase.steps} showRawDetail={showRawDetail} live={live} /> : null}
         </li>
       ))}
@@ -329,14 +332,22 @@ export const AssistantProcessSummaryBlock: FC = () => {
   const { t } = usePortalI18n();
   const content = useAuiState((s) => s.message.content);
   const isRunning = useAuiState((s) => (s.message as { status?: { type?: string } }).status?.type === "running");
+  const outcome = useAuiState((s) => answerOutcome(s.message));
+  const askedAt = useAuiState((s) => questionAskedAt(s.thread.messages, s.message.id));
   const createdAt = useAuiState((s) => (s.message as ThreadMessage & { createdAt?: unknown }).createdAt);
+  const wasRunningRef = useRef(isRunning);
+  const [finishedAt, setFinishedAt] = useState<number>();
+  useEffect(() => {
+    if (wasRunningRef.current && !isRunning) setFinishedAt(Date.now());
+    wasRunningRef.current = isRunning;
+  }, [isRunning]);
   const { showRawDetail, collapseOnDone } = useContext(ProcessTracePreferencesContext);
   const summary = useMemo(() => summarizeAssistantProcess(content, { running: isRunning }), [content, isRunning]);
   const hasAnswerText = useMemo(
     () =>
       (content as readonly unknown[]).some((part) => {
         const item = asRecord(part);
-        return item?.type === "text" && typeof item.text === "string" && item.text.trim().length > 0;
+        return item?.type === "text" && typeof item.text === "string" && item.text.trim().length > 0 && !isStoppedPlaceholder(item.text);
       }),
     [content]
   );
@@ -347,16 +358,19 @@ export const AssistantProcessSummaryBlock: FC = () => {
   if (isRunning && !hasAnswerText) return <AssistantWorkingPanel summary={summary} startedAt={startedAt} />;
 
   const segments = processSummarySegments(summary, t);
-  if (!isRunning && summary.durationMs) {
-    const durationSegment = t("process.duration", { duration: formatProcessDuration(summary.durationMs, t) });
-    const index = segments.indexOf(durationSegment);
-    if (index >= 0) segments.splice(index, 1);
-    segments.unshift(t("process.completedIn", { duration: formatProcessDuration(summary.durationMs, t) }));
+  if (isRunning) {
+    if (summary.durationMs) segments.push(t("process.duration", { duration: formatProcessDuration(summary.durationMs, t) }));
+  } else {
+    const durationMs = answerDurationMs({ askedAt, finishedAt: [finishedAt, startedAt, summary.lastStepAt], stepsMs: summary.durationMs });
+    const duration = durationMs ? formatProcessDuration(durationMs, t) : "";
+    if (outcome === "stopped") segments.unshift(duration ? t("process.stoppedIn", { duration }) : t("process.stopped"));
+    else if (outcome === "failed") segments.unshift(duration ? t("process.failedIn", { duration }) : t("process.failed"));
+    else if (duration) segments.unshift(t("process.completedIn", { duration }));
   }
   return (
     <>
     <AssistantSkillTags skills={summary.skills} onShowSteps={() => setOpen(true)} />
-    <div className={`assistant-process-summary${open ? " is-open" : ""}${isRunning ? " is-running" : ""}`}>
+    <div className={`assistant-process-summary${open ? " is-open" : ""}${isRunning ? " is-running" : ""}${outcome === "stopped" || outcome === "failed" ? ` is-${outcome}` : ""}`}>
       <button
         type="button"
         className="assistant-process-summary-toggle"
@@ -364,7 +378,15 @@ export const AssistantProcessSummaryBlock: FC = () => {
         onClick={() => setOpen((value) => !value)}
       >
         <span className="assistant-process-summary-icon" aria-hidden="true">
-          {isRunning ? <span className="assistant-process-step-pulse" /> : <CheckIcon size={15} strokeWidth={2.6} />}
+          {isRunning ? (
+            <span className="assistant-process-step-pulse" />
+          ) : outcome === "stopped" ? (
+            <CirclePauseIcon size={15} />
+          ) : outcome === "failed" ? (
+            <AlertCircleIcon size={15} />
+          ) : (
+            <CheckIcon size={15} strokeWidth={2.6} />
+          )}
         </span>
         <span className="assistant-process-summary-text">
           {segments.map((segment) => (

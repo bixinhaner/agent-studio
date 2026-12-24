@@ -41,7 +41,9 @@ import {
   ThreadMutationReadOnlyContext,
   ThreadPublicShareSelectionContext
 } from "./portal-contexts";
+import { answerOutcome, isStoppedPlaceholder } from "./answer-outcome";
 import { AssistantMarkdownText } from "./AssistantMarkdown";
+import { StoppedAnswerNotice } from "./StoppedAnswerNotice";
 import { PortalLiveAnswerView } from "./live-answer";
 import { UPLOAD_AWARE_ATTACHMENT_COMPONENTS, UploadAwareAttachment } from "./UploadAwareAttachment";
 import { ReasoningPart, SourcePart, useNowTicker } from "./AssistantProcessSummary";
@@ -102,7 +104,7 @@ export const MessageTimestamp: FC = () => {
       className="portal-message-timestamp"
       dateTime={timestamp.iso}
       title={timestamp.fullLabel}
-      aria-label={`Sent ${timestamp.fullLabel}`}
+      aria-label={t("message.sentAt", { time: timestamp.fullLabel })}
     >
       {formatRelativeMessageTime(date, now, intlLocale, {
         justNow: t("time.justNow"),
@@ -574,6 +576,13 @@ export const PortalSteerEventsForAssistantMessage: FC = () => {
   return <PortalSteerEventsView events={events} />;
 };
 
+/** The server's English placeholder for a stopped response is replaced by the localized notice. */
+const AssistantAnswerText: FC = () => {
+  const { text } = useMessagePartText();
+  const stopped = useAuiState((s) => answerOutcome(s.message) === "stopped");
+  return stopped && isStoppedPlaceholder(text) ? null : <AssistantMarkdownText />;
+};
+
 export const AgentAssistantMessage: FC = () => {
   const isRunning = useAuiState((s) => (s.message as { status?: { type?: string } }).status?.type === "running");
   const hasAnswerText = useAuiState((s) =>
@@ -595,7 +604,7 @@ export const AgentAssistantMessage: FC = () => {
         <AssistantMessage.Avatar />
         <AssistantMessage.Content
           components={{
-            Text: AssistantMarkdownText,
+            Text: AssistantAnswerText,
             Empty: AssistantMessageEmpty as any,
             Reasoning: ReasoningPart as any,
             Source: SourcePart as any,
@@ -603,6 +612,7 @@ export const AgentAssistantMessage: FC = () => {
           }}
         />
         <LocalToolResults />
+        <StoppedAnswerNotice />
         <div className="portal-assistant-message-footer">
           <AgentAssistantActionBar />
           <MessageTimestamp />

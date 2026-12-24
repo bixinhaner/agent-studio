@@ -1920,6 +1920,19 @@ export function PortalShell(props: {
     }
     return byFolder;
   }, [portalWorkspace?.history_folder_id, workspaceThreads]);
+  const selectedFolderKnownTasks = useMemo<PortalWorkspaceTask[]>(
+    () =>
+      (railTasksByFolder.get(selectedWorkspaceFolderId) || []).map((thread) => ({
+        id: thread.id,
+        title: thread.title?.trim() || t("workspace.newTask"),
+        status: thread.status,
+        folder_id: selectedWorkspaceFolderId,
+        file_count: 0,
+        created_at: thread.created_at,
+        updated_at: thread.updated_at
+      })),
+    [railTasksByFolder, selectedWorkspaceFolderId, t]
+  );
   const workspaceFolderLabel = useCallback((folderId: string | null | undefined) => {
     const id = folderId || portalWorkspace?.history_folder_id || "";
     const folder = workspaceRootNodes.find((node) => node.id === id);
@@ -4869,6 +4882,7 @@ export function PortalShell(props: {
         activeThreadId={activeRemoteThreadId || undefined}
         searchQuery={sessionSearchValue}
         rootFolders={workspaceRootNodes}
+        knownTasks={selectedFolderKnownTasks}
         onOpenFolder={(folder) => selectWorkspaceFolder(folder.id, folder.name)}
         onOpenFile={openWorkspaceFile}
         onOpenTask={(task) => void openWorkspaceTask(task)}

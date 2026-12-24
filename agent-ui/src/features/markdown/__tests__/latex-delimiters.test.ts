@@ -74,4 +74,14 @@ describe("normalizeLatexDelimiters", () => {
     const source = String.raw`literal \\(x+y\\)`;
     expect(normalizeLatexDelimiters(source)).toBe(source);
   });
+
+  it("keeps amounts of money as text and real formulas as math", () => {
+    expect(normalizeLatexDelimiters("费用 $100 到 $200，另加 $30。")).toBe("费用 \\$100 到 \\$200，另加 \\$30。");
+    expect(normalizeLatexDelimiters("US$5/US$10, $5-$10")).toBe("US\\$5/US\\$10, \\$5-\\$10");
+    expect(normalizeLatexDelimiters("| $1 | $2 |")).toBe("| \\$1 | \\$2 |");
+    for (const math of ["$E=mc^2$", "$2x + 3 = 7$", "$x$ 和 $y$", "$ a + b $", "$$\\nx=1\\n$$", "$\\text{中文}$", "`$5 $6`", "https://e.com/?a=$1&b=$2", "\\$5"]) {
+      expect(normalizeLatexDelimiters(math)).toBe(math);
+    }
+    expect(normalizeLatexDelimiters("价格 $5，公式 $x^2$")).toBe("价格 \\$5，公式 $x^2$");
+  });
 });

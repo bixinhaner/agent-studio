@@ -42,11 +42,57 @@ function blankLineAfter(value: string): string {
   return "\n\n";
 }
 
+/**
+ * Where inline math opened by the `$` at `index` ends, or -1 when that `$` is plain text,
+ * such as a price: "$100 到 $200" must not become a formula.
+ */
+function inlineMathEnd(text: string, index: number): number {
+  let end = index + 1;
+  while (end < text.length && !(text[end] === "$" && !delimiterIsEscaped(text, end))) end += 1;
+  if (end >= text.length) return -1;
+  const content = text.slice(index + 1, end);
+  if (!content.trim() || /\n[ \t]*\r?\n/.test(content)) return -1;
+  // "$5–$10", "US$5/US$10": the next dollar opens another amount.
+  if (/\d/.test(text[end + 1] ?? "")) return -1;
+  const spaceBefore = /^\s/.test(content);
+  const spaceAfter = /\s$/.test(content);
+  if (spaceAfter && !spaceBefore) return -1;
+  const looksLikeMath = /[\\^_=]/.test(content);
+  if (!looksLikeMath && /[\u3400-\u9fff\uff0c\u3002\u3001]/.test(content)) return -1;
+  if (!looksLikeMath && /^\d/.test(content) && /[a-z]{3,}/i.test(content)) return -1;
+  return end;
+}
+
 function normalizePlainText(text: string, contextBefore = "", contextAfter = ""): string {
   let result = "";
   let cursor = 0;
 
   while (cursor < text.length - 1) {
+    if (text.startsWith("http://", cursor) || text.startsWith("https://", cursor)) {
+      const url = /^[^\s<>)\]$]*(?:\$[^\s<>)\]$]+)*/.exec(text.slice(cursor, cursor + 2048))![0];
+      result += url;
+      cursor += url.length;
+      continue;
+    }
+    if (text[cursor] === "$" && !delimiterIsEscaped(text, cursor)) {
+      if (text[cursor + 1] === "$") {
+        const close = text.indexOf("$$", cursor + 2);
+        const end = close < 0 ? text.length : close + 2;
+        result += text.slice(cursor, end);
+        cursor = end;
+        continue;
+      }
+      const end = inlineMathEnd(text, cursor);
+      if (end >= 0) {
+        result += text.slice(cursor, end + 1);
+        cursor = end + 1;
+      } else {
+        result += "\\$";
+        cursor += 1;
+      }
+      continue;
+    }
+
     const isOpeningDelimiter =
       text[cursor] === "\\" &&
       (text[cursor + 1] === "(" || text[cursor + 1] === "[") &&
@@ -179,7 +225,8 @@ function fencedCodeRanges(text: string): ProtectedRange[] {
 
 /**
  * Converts standard LaTeX delimiters into the dollar delimiters supported by
- * remark-math, while preserving fenced and inline code verbatim.
+ * remark-math and escapes dollar signs that are amounts of money, while
+ * preserving fenced and inline code verbatim.
  */
 export function normalizeLatexDelimiters(text: string): string {
   const protectedRanges = fencedCodeRanges(text);

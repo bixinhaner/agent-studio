@@ -66,6 +66,8 @@ export interface AssistantProcessSummary {
   sources: Array<{ url: string; title: string }>;
   /** First to last recorded step timestamp, if timestamps exist. */
   durationMs?: number;
+  /** Latest recorded step timestamp. */
+  lastStepAt?: number;
   thinking: boolean;
   hasError: boolean;
   hasProcess: boolean;
@@ -425,6 +427,7 @@ export function summarizeAssistantProcess(content: unknown, options: { running?:
     sourceCount: sourceUrls.size,
     sources,
     durationMs: durationMs && durationMs > 0 ? durationMs : undefined,
+    lastStepAt: times.length > 0 ? Math.max(...times) : undefined,
     thinking,
     hasError,
     hasProcess: skills.length > 0 || thoughts.length > 0 || steps.length > 0

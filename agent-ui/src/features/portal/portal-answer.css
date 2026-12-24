@@ -1,0 +1,210 @@
+/*
+ * Answer text in the portal: headings, code blocks, wide tables, stopped answers.
+ * Only semantic tokens here, so it is not a source of generate-portal-dark-css.mjs.
+ */
+
+/* ---- Headings: sized for a chat answer, not for a document page ---- */
+.thread-wrap .aui-md-h1,
+.thread-wrap .aui-md-h2,
+.thread-wrap .aui-md-h3,
+.thread-wrap .aui-md-h4,
+.thread-wrap .aui-md-h5,
+.thread-wrap .aui-md-h6 {
+  margin: 1.25em 0 0.5em;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.thread-wrap .aui-md-h1 { font-size: 22px; }
+.thread-wrap .aui-md-h2 { font-size: 19px; }
+.thread-wrap .aui-md-h3 { font-size: 17px; }
+.thread-wrap .aui-md-h4 { font-size: 16px; }
+.thread-wrap .aui-md-h5,
+.thread-wrap .aui-md-h6 { font-size: 15px; }
+
+.thread-wrap :is(.aui-md-h1, .aui-md-h2, .aui-md-h3, .aui-md-h4, .aui-md-h5, .aui-md-h6):first-child { margin-top: 0; }
+
+/* ---- Code blocks ---- */
+.thread-wrap .portal-code-block {
+  margin: 1em 0;
+  overflow: hidden;
+  border: 1px solid var(--portal-code-line);
+  border-radius: 12px;
+  background: var(--portal-code-surface);
+  color: var(--portal-code-text);
+}
+
+.portal-code-block-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 14px;
+  border-bottom: 1px solid var(--portal-code-line);
+  color: var(--portal-code-muted);
+  font-size: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.portal-code-block-language { margin-right: auto; }
+
+.portal-code-block-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 30px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.portal-code-block-bar button:hover,
+.portal-code-block-bar button[aria-pressed="true"] {
+  background: var(--portal-code-hover);
+  color: var(--portal-code-text);
+}
+
+.portal-code-block-bar button:focus-visible,
+.portal-code-block .aui-md-pre:focus-visible {
+  outline: 2px solid var(--brand-primary, #ff4614);
+  outline-offset: -2px;
+}
+
+.thread-wrap .portal-code-block .aui-md-pre {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1.65;
+  tab-size: 2;
+}
+
+.thread-wrap .portal-code-block.is-wrapped .aui-md-pre,
+.thread-wrap .portal-code-block.is-wrapped .aui-md-pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.portal-code-block :is(.hljs-comment, .hljs-quote) { color: var(--portal-code-comment); }
+.portal-code-block :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-type, .hljs-meta .hljs-keyword) { color: var(--portal-code-keyword); }
+.portal-code-block :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-symbol) { color: var(--portal-code-string); }
+.portal-code-block :is(.hljs-number, .hljs-variable, .hljs-template-variable, .hljs-attr, .hljs-attribute, .hljs-property) { color: var(--portal-code-value); }
+.portal-code-block :is(.hljs-title, .hljs-built_in, .hljs-name, .hljs-section, .hljs-selector-class, .hljs-selector-id) { color: var(--portal-code-name); }
+.portal-code-block .hljs-deletion { color: var(--portal-code-deletion); }
+.portal-code-block .hljs-emphasis { font-style: italic; }
+.portal-code-block .hljs-strong { font-weight: 700; }
+
+/* ---- Wide tables ---- */
+.portal-md-table-frame { position: relative; }
+
+.portal-md-table-frame::before,
+.portal-md-table-frame::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  top: 1px;
+  bottom: 1px;
+  width: 28px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.portal-md-table-frame::after {
+  right: 1px;
+  border-radius: 0 11px 11px 0;
+  background: linear-gradient(to left, var(--portal-edge-shade), transparent);
+}
+
+.portal-md-table-frame.has-right::after { opacity: 1; }
+
+.portal-md-table-frame .markdown-table-scroll:focus-visible {
+  outline: 2px solid var(--brand-primary, #ff4614);
+  outline-offset: 1px;
+}
+
+.thread-wrap .portal-md-table-frame.is-scrollable :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  max-width: min(200px, 40vw);
+}
+
+.thread-wrap .portal-md-table-frame.is-scrollable td:first-child { background: var(--portal-surface-1); }
+.thread-wrap .portal-md-table-frame.is-scrollable tbody tr:hover td:first-child { background: var(--portal-surface-2); }
+.thread-wrap .portal-md-table-frame.has-left :is(th, td):first-child { box-shadow: 1px 0 0 var(--portal-line), 8px 0 12px -8px var(--portal-edge-shade); }
+
+/* ---- Images that cannot be shown ---- */
+.thread-wrap .assistant-inline-image-unresolved { flex-wrap: wrap; gap: 6px; max-width: 100%; border-radius: 12px; }
+.assistant-inline-image-unresolved a { color: var(--portal-text-1); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---- Stopped answers ---- */
+.portal-workbench-root .thread-wrap .assistant-process-summary:is(.is-stopped, .is-failed):not(.is-running) .assistant-process-summary-icon svg { color: var(--portal-text-2); }
+
+.assistant-stopped-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 12px;
+  color: var(--portal-text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* Directly under the answer, above its action row. */
+.thread-wrap .portal-assistant-message-root > .assistant-stopped-notice { grid-column: 2 / -1; grid-row: 2; padding-left: 4px; }
+.thread-wrap .portal-assistant-message-root:has(> .assistant-stopped-notice) > .portal-assistant-message-footer { grid-row: 3; }
+.thread-wrap .portal-assistant-message-root:has(> .assistant-stopped-notice) > .assistant-answer-feedback { grid-row: 4; }
+
+.assistant-stopped-notice > svg { flex: 0 0 auto; }
+
+.assistant-stopped-notice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--portal-line);
+  border-radius: 999px;
+  background: var(--portal-surface-1);
+  color: var(--portal-text-1);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.assistant-stopped-notice button:hover { background: var(--portal-surface-3); }
+.assistant-stopped-notice button:focus-visible { outline: 2px solid var(--brand-primary, #ff4614); outline-offset: 2px; }
+
+/* ---- Progress updates ---- */
+.assistant-process-phase-text code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--portal-surface-3);
+  color: var(--portal-text-1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.assistant-process-phase-text strong { color: var(--portal-text-1); font-weight: 600; }
+.assistant-process-phase-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+@media (max-width: 768px) {
+  .portal-code-block-bar button,
+  .assistant-stopped-notice button { min-height: 44px; }
+  .portal-code-block-bar button { min-width: 44px; }
+}

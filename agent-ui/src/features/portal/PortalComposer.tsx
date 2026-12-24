@@ -21,6 +21,7 @@ import { usePortalThreadUserSendIntent } from "./PortalThread";
 import { reportSendFailure, type SendFailureAttachment } from "../../lib/send-failure-report";
 import { type AttachmentNotReady, attachmentNotReadyReason } from "./attachment-send-readiness";
 import { usePortalI18n } from "./i18n";
+import { useContinueAnswerRequest } from "./StoppedAnswerNotice";
 import {
   PortalQueueTray,
   usePortalComposerDraftPersistence,
@@ -528,6 +529,7 @@ export const UploadAwareComposer: FC = () => {
     sendComposer();
     window.setTimeout(() => setComposerText(preservedDraft), 0);
   }, [accessBlock.blocked, getComposerText, notifyUserSendIntent, sendBlockedByRuntime, sendComposer, setComposerText, t, threadRunning, triggerComposerSendAnimation, workflow]);
+  useContinueAnswerRequest(continueAnswer);
 
   const continueQueue = useCallback(() => workflow.resumeQueue(), [workflow]);
 
@@ -780,6 +782,7 @@ export const MobileAwareComposer: FC = () => {
     sendComposer();
     window.setTimeout(() => setComposerText(preservedDraft), 0);
   }, [accessBlock.blocked, getComposerText, notifyUserSendIntent, sendBlockedByRuntime, sendComposer, setComposerText, t, threadRunning, workflow]);
+  useContinueAnswerRequest(continueAnswer);
 
   const preventBlockedSubmit = (event: ReactFormEvent<HTMLFormElement>) => {
     if (threadRunning) {

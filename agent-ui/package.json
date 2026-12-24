@@ -21,6 +21,7 @@
     "@lexical/react": "0.50.0",
     "@lexical/utils": "0.50.0",
     "antd": "^5.28.0",
+    "highlight.js": "^11.13.0",
     "jszip": "^3.10.1",
     "katex": "^0.16.45",
     "lexical": "0.50.0",

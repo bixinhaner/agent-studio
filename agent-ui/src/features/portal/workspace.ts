@@ -67,6 +67,22 @@ export type PortalWorkspaceTaskMatch = {
   clipped_end: boolean;
 };
 
+/**
+ * The folder endpoint returns at most 500 tasks. When the folder holds more, the older ones
+ * are taken from the task list the page already has, so every task can be reached.
+ */
+export function completeFolderTasks(
+  loaded: PortalWorkspaceTask[],
+  total: number,
+  known: readonly PortalWorkspaceTask[]
+): PortalWorkspaceTask[] {
+  if (loaded.length >= total) return loaded;
+  const ids = new Set(loaded.map((task) => task.id));
+  const missing = known.filter((task) => !ids.has(task.id)).slice(0, total - loaded.length);
+  if (missing.length === 0) return loaded;
+  return [...loaded, ...missing].sort((left, right) => Date.parse(right.updated_at) - Date.parse(left.updated_at));
+}
+
 export type PortalWorkspaceFolderTaskSummary = {
   task_count: number;
   tasks_with_files: number;

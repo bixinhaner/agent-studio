@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import ReactMarkdown from "react-markdown";
 import { describe, expect, it, vi } from "vitest";
 
@@ -158,7 +158,7 @@ describe("markdown rendering", () => {
       />
     );
 
-    const diagram = await screen.findByRole("img", { name: "Mermaid diagram" });
+    const diagram = await screen.findByRole("img", { name: "Diagram" });
     expect(diagram).toBeTruthy();
     expect(container.querySelector(".markdown-mermaid-block")).toBeTruthy();
     expect(container.querySelector("svg[data-mermaid-id]")).toBeTruthy();
@@ -191,5 +191,35 @@ describe("CJK emphasis", () => {
       expect(view.container.textContent).not.toContain("**");
       view.unmount();
     }
+  });
+
+  it("turns only <br> into a line break and only ~~ into strikethrough", () => {
+    const { container } = render(
+      <TestMarkdown text={"第一行<br>第二行 <sub>x</sub> 100~200 与 300~400 ~~旧~~\n\n| a |\n| --- |\n| 一<br/>二 |\n\n<br>\n\n尾"} />
+    );
+    expect(container.querySelectorAll("p br").length).toBe(2);
+    expect(container.querySelectorAll("td br").length).toBe(1);
+    expect(container.querySelector("sub")).toBeNull();
+    expect(container.textContent).toContain("<sub>x</sub> 100~200 与 300~400");
+    expect([...container.querySelectorAll("del")].map((node) => node.textContent)).toEqual(["旧"]);
+  });
+
+  it("draws nothing until the diagram is complete, then repairs or shows the source", async () => {
+    const mermaid = (await import("mermaid")).default as unknown as { render: ReturnType<typeof vi.fn> };
+    mermaid.render.mockClear();
+    const { container, rerender } = render(<MarkdownMermaidBlock code="flowchart LR" complete={false} locale="zh" />);
+    expect(screen.getByText("正在生成流程图…")).toBeTruthy();
+    expect(mermaid.render).not.toHaveBeenCalled();
+
+    mermaid.render.mockRejectedValueOnce(new Error("Parse error on line 2"));
+    rerender(<MarkdownMermaidBlock code={"flowchart LR\nA[x (y)]"} complete locale="zh" />);
+    await waitFor(() => expect(container.querySelector("[data-status=ready] svg")).toBeTruthy());
+    expect(mermaid.render.mock.calls.at(-1)?.[1]).toContain('A["x (y)"]');
+
+    mermaid.render.mockRejectedValueOnce(new Error("Parse error on line 2"));
+    rerender(<MarkdownMermaidBlock code={"sequenceDiagram\nbad"} complete locale="zh" />);
+    expect(await screen.findByText("这张流程图无法显示，下面是它的源码。")).toBeTruthy();
+    expect(container.textContent).toContain("sequenceDiagram");
+    expect(container.textContent).not.toContain("Parse error");
   });
 });

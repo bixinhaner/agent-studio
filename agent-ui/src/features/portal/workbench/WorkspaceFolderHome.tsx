@@ -24,6 +24,7 @@ import {
 import { api } from "../../../lib/api";
 import { usePortalI18n } from "../i18n";
 import {
+  completeFolderTasks,
   createPortalWorkspaceFolder,
   fetchPortalAgentOutputs,
   fetchPortalRecentWorkspace,
@@ -85,6 +86,8 @@ export function WorkspaceFolderHome(props: {
   activeThreadId?: string;
   searchQuery?: string;
   rootFolders?: PortalWorkspaceNode[];
+  /** Every task of this folder the page already knows; fills in what the folder endpoint leaves out. */
+  knownTasks?: PortalWorkspaceTask[];
   onOpenFolder(folder: PortalWorkspaceNode): void;
   onOpenFile(file: PortalWorkspaceNode): void;
   onOpenTask(task: PortalWorkspaceTask): void;
@@ -95,12 +98,17 @@ export function WorkspaceFolderHome(props: {
 }) {
   const { locale, t } = usePortalI18n();
   const [nodes, setNodes] = useState<PortalWorkspaceNode[]>([]);
-  const [tasks, setTasks] = useState<PortalWorkspaceTask[]>([]);
+  const [loadedTasks, setTasks] = useState<PortalWorkspaceTask[]>([]);
   const [folderTaskSummary, setFolderTaskSummary] = useState<PortalWorkspaceFolderTaskSummary>({
     task_count: 0,
     tasks_with_files: 0,
     file_count: 0
   });
+  const { knownTasks } = props;
+  const tasks = useMemo(
+    () => completeFolderTasks(loadedTasks, folderTaskSummary.task_count, knownTasks ?? []),
+    [folderTaskSummary.task_count, knownTasks, loadedTasks]
+  );
   const [loading, setLoading] = useState(true);
   const [errorText, setErrorText] = useState("");
   const [uploading, setUploading] = useState(false);

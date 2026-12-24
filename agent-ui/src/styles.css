@@ -3022,16 +3022,15 @@ body.access-request-route #root {
 
 .markdown-mermaid-block {
   margin: 1em 0;
-  border: 1px solid #dbe4f4;
-  border-radius: 8px;
-  background: #ffffff;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
+  border: 1px solid var(--portal-line, #e5e7eb);
+  border-radius: 12px;
+  background: var(--portal-surface-1, #fff);
 }
 
 .markdown-mermaid-canvas {
-  min-width: min-content;
-  padding: 12px;
+  padding: 4px 12px 12px;
+  cursor: zoom-in;
 }
 
 .markdown-mermaid-canvas svg {
@@ -3042,30 +3041,154 @@ body.access-request-route #root {
 }
 
 .markdown-mermaid-status {
-  padding: 12px 14px;
-  color: #475569;
+  margin: 0;
+  padding: 14px;
+  color: var(--portal-text-2, #6b7280);
   font-size: 13px;
   line-height: 1.5;
 }
 
-.markdown-mermaid-block-error {
-  border-color: #fecaca;
-  background: #fff1f2;
+.markdown-mermaid-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 4px 6px 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.markdown-mermaid-tools button,
+.markdown-mermaid-viewer-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--portal-text-2, #6b7280);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.markdown-mermaid-tools button:hover,
+.markdown-mermaid-viewer-bar button:hover {
+  background: var(--portal-surface-3, #eff0f2);
+  color: var(--portal-text-1, #111827);
+}
+
+.markdown-mermaid-tools button:focus-visible,
+.markdown-mermaid-viewer-bar button:focus-visible,
+.markdown-mermaid-viewer-stage:focus-visible {
+  outline: 2px solid var(--brand-primary, #ff4614);
+  outline-offset: -2px;
 }
 
 .markdown-mermaid-block-error .markdown-mermaid-status {
-  color: #b91c1c;
-  font-weight: 600;
   padding-bottom: 0;
 }
 
-.markdown-mermaid-error-detail {
+.markdown-mermaid-source {
+  max-height: 320px;
   margin: 0;
-  padding: 0 14px 14px;
-  white-space: pre-wrap;
-  color: #991b1b;
+  overflow: auto;
+  padding: 4px 14px 14px;
+  background: transparent;
+  color: var(--portal-text-1, #111827);
   font-size: 12px;
-  line-height: 1.55;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.markdown-mermaid-viewer {
+  width: min(1400px, calc(100vw - 48px));
+  max-width: none;
+  height: calc(100dvh - 48px);
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--portal-line, #e5e7eb);
+  border-radius: 16px;
+  background: var(--portal-surface-1, #fff);
+  color: var(--portal-text-1, #111827);
+}
+
+.markdown-mermaid-viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.markdown-mermaid-viewer::backdrop {
+  background: rgba(2, 6, 23, 0.6);
+}
+
+.markdown-mermaid-viewer-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--portal-line, #e5e7eb);
+}
+
+.markdown-mermaid-viewer-bar button {
+  min-width: 36px;
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.markdown-mermaid-viewer-bar .is-close {
+  margin-left: auto;
+}
+
+.markdown-mermaid-viewer-scale {
+  min-width: 44px;
+  color: var(--portal-text-2, #6b7280);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.markdown-mermaid-viewer-stage {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+}
+
+.markdown-mermaid-viewer-canvas {
+  flex: 0 0 auto;
+  margin: auto;
+}
+
+.markdown-mermaid-viewer-canvas svg {
+  display: block;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+}
+
+@media (max-width: 768px) {
+  .markdown-mermaid-tools button,
+  .markdown-mermaid-viewer-bar button,
+  .portal-md-table-tools button {
+    min-height: 44px;
+  }
+
+  .markdown-mermaid-viewer {
+    width: 100vw;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
 }
 
 .thread-wrap .katex-display,

@@ -19,6 +19,22 @@
   --portal-text-3: #9ca3af;
   --portal-line-subtle: #f0f0f0;
   --portal-line: #e5e7eb;
+
+  /* Fade at the edge of content that scrolls sideways. */
+  --portal-edge-shade: rgba(17, 24, 39, 0.14);
+
+  /* Code blocks are dark in both themes. */
+  --portal-code-surface: #17181c;
+  --portal-code-line: #2c2e35;
+  --portal-code-hover: #2c2e35;
+  --portal-code-text: #e7e8eb;
+  --portal-code-muted: #a3a7b1;
+  --portal-code-comment: #8b919d;
+  --portal-code-keyword: #c4a7f5;
+  --portal-code-string: #9fd8a4;
+  --portal-code-value: #f2b880;
+  --portal-code-name: #8fbcf7;
+  --portal-code-deletion: #f29b9b;
 }
 
 :root[data-portal-theme="dark"] {
@@ -31,6 +47,8 @@
   --portal-text-3: #6f737c;
   --portal-line-subtle: #26282d;
   --portal-line: #2f3137;
+  --portal-edge-shade: rgba(0, 0, 0, 0.55);
+  --portal-code-surface: #101114;
 }
 
 /*

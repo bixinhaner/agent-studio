@@ -1,8 +1,9 @@
-import { useContext, useEffect, useRef, useState, type TableHTMLAttributes } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type TableHTMLAttributes } from "react";
 import { Check, Copy, Download } from "lucide-react";
 import { A2UI_CHROME, a2uiCardLanguage } from "../a2ui/a2ui-chrome";
 import { copyTableToClipboard, downloadTableCsv, type TableGrid } from "../a2ui/a2ui-table-export";
 import { trackLiveCardsEvent } from "../../lib/live-cards-telemetry";
+import { usePortalI18n } from "./i18n";
 import { ActiveThreadIdContext } from "./portal-contexts";
 
 /** A cell's words, with a link's address kept when its label differs. */
@@ -39,6 +40,27 @@ export function PortalMarkdownTable({ className, node: _node, ...props }: Portal
   const activeThreadId = useContext(ActiveThreadIdContext);
   const [language, setLanguage] = useState<"zh" | "en">("zh");
   const [copied, setCopied] = useState(false);
+  const { t } = usePortalI18n();
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [overflow, setOverflow] = useState({ left: false, right: false });
+  const scrollable = overflow.left || overflow.right;
+
+  const measure = useCallback(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const left = box.scrollLeft > 1;
+    const right = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
+    setOverflow((current) => (current.left === left && current.right === right ? current : { left, right }));
+  }, []);
+
+  useEffect(() => {
+    measure();
+    if (typeof ResizeObserver === "undefined" || !scrollRef.current || !tableRef.current) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(scrollRef.current);
+    observer.observe(tableRef.current);
+    return () => observer.disconnect();
+  }, [measure]);
 
   useEffect(() => {
     const text = tableRef.current?.textContent ?? "";
@@ -80,8 +102,19 @@ export function PortalMarkdownTable({ className, node: _node, ...props }: Portal
           {c.downloadCsv}
         </button>
       </div>
-      <div className="markdown-table-scroll">
-        <table ref={tableRef} className={className ? `aui-md-table ${className}` : "aui-md-table"} {...props} />
+      <div
+        className={["portal-md-table-frame", scrollable ? "is-scrollable" : "", overflow.left ? "has-left" : "", overflow.right ? "has-right" : ""]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        <div
+          ref={scrollRef}
+          className="markdown-table-scroll"
+          onScroll={measure}
+          {...(scrollable ? { tabIndex: 0, role: "region", "aria-label": t("table.scrollable") } : {})}
+        >
+          <table ref={tableRef} className={className ? `aui-md-table ${className}` : "aui-md-table"} {...props} />
+        </div>
       </div>
     </div>
   );

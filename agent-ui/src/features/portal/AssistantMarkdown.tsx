@@ -2,13 +2,15 @@ import { type ReactNode, useCallback, useContext, useEffect, useMemo, useState }
 import { createPortal } from "react-dom";
 import { useAui, useMessagePartText } from "@assistant-ui/react";
 import { makeMarkdownText } from "@assistant-ui/react-ui";
-import { ExternalLinkIcon, FileIcon, LinkIcon } from "lucide-react";
+import { ExternalLinkIcon, FileIcon, ImageOffIcon, LinkIcon } from "lucide-react";
 import {
-  MARKDOWN_COMPONENTS_BY_LANGUAGE,
+  MarkdownMermaidBlock,
   MARKDOWN_REHYPE_PLUGINS,
   MARKDOWN_REMARK_PLUGINS
 } from "../markdown/markdown-rendering";
 import { PortalMarkdownTable } from "./PortalMarkdownTable";
+import { PortalCodeBlock, isCodeBlockFinished } from "./PortalCodeBlock";
+import "./portal-answer.css";
 import { InlineVisualization, resolveInlineVisualizationFile } from "../inline-visualization/InlineVisualization";
 import { type InlineVisualizationFollowUp } from "../inline-visualization/InlineVisualizationFrame";
 import { A2uiBlock, type A2uiInteraction } from "../a2ui/A2uiBlock";
@@ -43,6 +45,7 @@ import {
  */
 function useComposerFollowUpDraft() {
   const aui = useAui();
+  const { t } = usePortalI18n();
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
@@ -58,14 +61,14 @@ function useComposerFollowUpDraft() {
       const composer = aui.thread().composer();
       const current = composer.getState().text.trim();
       composer.setText(current ? `${current}\n\n${prompt}` : prompt);
-      setNotice("已填入输入框，确认后再发送");
+      setNotice(t("thread.followUpDrafted"));
       window.requestAnimationFrame(() => {
         document
           .querySelector<HTMLElement>(".portal-composer-input-row [contenteditable='true'], .portal-composer-input-row textarea")
           ?.focus();
       });
     },
-    [aui]
+    [aui, t]
   );
   return { draft, notice };
 }
@@ -138,8 +141,12 @@ export function AssistantMarkdownImage(props: {
 
   if (!resolvedSrc || failedSrc === resolvedSrc) {
     return (
-      <span className="assistant-inline-image-unresolved" title={typeof src === "string" ? src : undefined}>
-        {t("thread.imageUnresolved")}
+      <span className="assistant-inline-image-unresolved">
+        <ImageOffIcon size={14} aria-hidden="true" />
+        <span>{caption ? `${t("thread.imageUnresolved")} · ${caption}` : t("thread.imageUnresolved")}</span>
+        {isLikelyHttpUrl(resolvedSrc) ? (
+          <a href={resolvedSrc} target="_blank" rel="noopener noreferrer">{t("thread.imageOpenOriginal")}</a>
+        ) : null}
       </span>
     );
   }
@@ -220,7 +227,7 @@ export function AssistantMarkdownLink(props: {
       <a
         className={["assistant-markdown-link", "assistant-markdown-file-citation", className].filter(Boolean).join(" ")}
         href={href}
-        aria-label={`Source ${fileCitation.id}: ${fileCitation.displayName}`}
+        aria-label={t("thread.fileSource", { id: fileCitation.id, name: fileCitation.displayName })}
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -328,18 +335,26 @@ function PortalA2uiBlock(props: { code: string; complete: boolean }) {
   );
 }
 
-function EmptyA2uiCodeHeader() {
+function EmptyCodeHeader() {
   return null;
 }
 
+/** Draws a diagram only once its code block is finished, not on every streamed word. */
+function PortalMermaidBlock({ code }: { code: string }) {
+  const { locale } = usePortalI18n();
+  const part = useMessagePartText();
+  const complete = part.status?.type !== "running" || isCodeBlockFinished(part.text, code);
+  return <MarkdownMermaidBlock code={code} complete={complete} locale={locale === "zh-CN" ? "zh" : "en"} />;
+}
+
 const PORTAL_COMPONENTS_BY_LANGUAGE = {
-  ...MARKDOWN_COMPONENTS_BY_LANGUAGE,
+  mermaid: { CodeHeader: EmptyCodeHeader, SyntaxHighlighter: PortalMermaidBlock },
   [A2UI_FENCE_LANGUAGE]: {
-    CodeHeader: EmptyA2uiCodeHeader,
+    CodeHeader: EmptyCodeHeader,
     SyntaxHighlighter: (props: { code: string }) => <PortalA2uiBlock code={props.code} complete />
   },
   [A2UI_PENDING_FENCE_LANGUAGE]: {
-    CodeHeader: EmptyA2uiCodeHeader,
+    CodeHeader: EmptyCodeHeader,
     SyntaxHighlighter: (props: { code: string }) => <PortalA2uiBlock code={props.code} complete={false} />
   }
 };
@@ -352,6 +367,8 @@ export const AssistantMarkdownText = makeMarkdownText({
   remarkPlugins: MARKDOWN_REMARK_PLUGINS,
   componentsByLanguage: PORTAL_COMPONENTS_BY_LANGUAGE,
   components: {
+    CodeHeader: EmptyCodeHeader,
+    SyntaxHighlighter: PortalCodeBlock,
     table: PortalMarkdownTable as any,
     a: AssistantMarkdownLink as any,
     img: AssistantMarkdownImage as any
