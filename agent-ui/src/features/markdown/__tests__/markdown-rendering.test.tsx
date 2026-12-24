@@ -205,7 +205,7 @@ describe("CJK emphasis", () => {
   });
 
   it("draws nothing until the diagram is complete, then repairs or shows the source", async () => {
-    const mermaid = (await import("mermaid")).default as unknown as { render: ReturnType<typeof vi.fn> };
+    const mermaid = (await import("mermaid")).default as unknown as Record<"render" | "initialize", ReturnType<typeof vi.fn>>;
     mermaid.render.mockClear();
     const { container, rerender } = render(<MarkdownMermaidBlock code="flowchart LR" complete={false} locale="zh" />);
     expect(screen.getByText("正在生成流程图…")).toBeTruthy();
@@ -215,6 +215,8 @@ describe("CJK emphasis", () => {
     rerender(<MarkdownMermaidBlock code={"flowchart LR\nA[x (y)]"} complete locale="zh" />);
     await waitFor(() => expect(container.querySelector("[data-status=ready] svg")).toBeTruthy());
     expect(mermaid.render.mock.calls.at(-1)?.[1]).toContain('A["x (y)"]');
+    // HTML labels are measured wrongly under the desktop page zoom and get cut off.
+    expect(mermaid.initialize).toHaveBeenLastCalledWith(expect.objectContaining({ htmlLabels: false, secure: expect.arrayContaining(["htmlLabels"]) }));
 
     mermaid.render.mockRejectedValueOnce(new Error("Parse error on line 2"));
     rerender(<MarkdownMermaidBlock code={"sequenceDiagram\nbad"} complete locale="zh" />);

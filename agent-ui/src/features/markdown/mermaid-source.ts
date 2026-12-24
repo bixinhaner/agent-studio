@@ -29,3 +29,18 @@ export function repairMermaidSource(code: string): string {
     )
     .join("\n");
 }
+
+/**
+ * Mermaid leaves codes such as `#124;` and `#quot;` escaped twice in SVG text, so readers would see
+ * `&#124;`. Turns them back into the character, still escaped where markup needs it.
+ */
+export function decodeMermaidEntities(svg: string): string {
+  return svg.replace(/&amp;(?:#(\d{1,7})|(quot|amp|lt|gt|nbsp));/g, (raw, digits?: string, name?: string) => {
+    if (name) return name === "nbsp" ? "\u00a0" : `&${name};`;
+    const code = Number(digits);
+    // Control characters and values outside Unicode are not text.
+    if (code < 32 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return raw;
+    const character = String.fromCodePoint(code);
+    return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as Record<string, string>)[character] ?? character;
+  });
+}

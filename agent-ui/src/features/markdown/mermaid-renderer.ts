@@ -1,4 +1,4 @@
-import { repairMermaidSource } from "./mermaid-source";
+import { decodeMermaidEntities, repairMermaidSource } from "./mermaid-source";
 
 type MermaidRenderResult = { svg: string; bindFunctions?: (element: Element) => void };
 type MermaidModule = {
@@ -22,19 +22,30 @@ function loadMermaid(): Promise<MermaidModule> {
   return modulePromise;
 }
 
-/** Mermaid keeps one global configuration, so each drawing sets it and finishes before the next starts. */
-function draw(code: string, options: { theme: MermaidTheme; htmlLabels: boolean }): Promise<MermaidRenderResult> {
+/**
+ * Mermaid keeps one global configuration, so each drawing sets it and finishes before the next starts.
+ *
+ * Labels are SVG text, never HTML: Mermaid sizes HTML labels with getBoundingClientRect, which the
+ * page zoom (`--desktop-ui-density` on the body) shrinks, so the boxes came out too small and cut the text off.
+ */
+export function renderMermaid(code: string, theme: MermaidTheme): Promise<MermaidRenderResult> {
   const run = async () => {
     const mermaid = await loadMermaid();
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: "strict",
-      theme: options.theme === "dark" ? "dark" : "neutral",
+      theme: theme === "dark" ? "dark" : "neutral",
       suppressErrorRendering: true,
-      htmlLabels: options.htmlLabels,
-      flowchart: { htmlLabels: options.htmlLabels }
+      htmlLabels: false,
+      // Mermaid places a mind map's round root for centred text but leaves SVG text left-aligned.
+      themeCSS: '.mindmap-node .label[transform^="translate(0,"] text { text-anchor: middle; }',
+      // A diagram's own init block may set colours, not bring HTML labels back.
+      secure: ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "htmlLabels"]
     });
-    const render = (source: string) => mermaid.render(`markdown-mermaid-${++sequence}`, source);
+    const render = async (source: string) => {
+      const result = await mermaid.render(`markdown-mermaid-${++sequence}`, source);
+      return { ...result, svg: decodeMermaidEntities(result.svg) };
+    };
     try {
       return await render(code);
     } catch (error) {
@@ -46,10 +57,6 @@ function draw(code: string, options: { theme: MermaidTheme; htmlLabels: boolean 
   const result = queue.then(run, run);
   queue = result.catch(() => undefined);
   return result;
-}
-
-export function renderMermaid(code: string, theme: MermaidTheme): Promise<MermaidRenderResult> {
-  return draw(code, { theme, htmlLabels: true });
 }
 
 export function mermaidSvgSize(svg: string): { width: number; height: number } {
@@ -70,8 +77,7 @@ function saveBlob(blob: Blob, fileName: string): void {
 
 /** Saves the diagram as a PNG on white; as an SVG when the browser cannot turn it into a picture. */
 export async function downloadMermaidImage(code: string, baseName = "diagram"): Promise<void> {
-  // Plain SVG text: HTML labels would make the canvas unreadable in some browsers.
-  const { svg } = await draw(code, { theme: "light", htmlLabels: false });
+  const { svg } = await renderMermaid(code, "light");
   const { width, height } = mermaidSvgSize(svg);
   const element = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
   element.setAttribute("width", String(width));
