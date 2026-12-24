@@ -663,7 +663,8 @@ export function extractTimelineRows(content: unknown): TimelineRow[] {
         title,
         detail: detail ? shorten(detail, 1400) : undefined,
         rawDetail: rawDetail ? shorten(rawDetail, 1400) : undefined,
-        at
+        at,
+        ...(typeof data.at === "string" && Number.isFinite(Date.parse(data.at)) ? { at_ms: Date.parse(data.at) } : {})
       });
       continue;
     }

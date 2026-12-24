@@ -5159,7 +5159,7 @@
 :root[data-portal-theme="dark"] .assistant-process-summary.has-error .assistant-process-summary-icon {
   color: #e85e54;
 }
-:root[data-portal-theme="dark"] .assistant-process-summary-segment + .assistant-process-summary-segment::before {
+:root[data-portal-theme="dark"] .assistant-process-summary-segment:not(:last-child)::after {
   color: #c4c4c0;
 }
 :root[data-portal-theme="dark"] .assistant-process-summary-skill {
@@ -5172,8 +5172,19 @@
   border-left: 2px solid var(--portal-line, var(--portal-line));
   color: var(--portal-text-2);
 }
-:root[data-portal-theme="dark"] .assistant-process-thoughts {
+:root[data-portal-theme="dark"] .assistant-process-phase-text {
   color: var(--portal-text-2);
+}
+:root[data-portal-theme="dark"] .assistant-process-phase-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--portal-text-2);
+}
+:root[data-portal-theme="dark"] .assistant-process-phase-toggle:hover {
+  background: var(--portal-surface-2);
+}
+:root[data-portal-theme="dark"] .assistant-process-phase-toggle:focus-visible {
+  outline: 2px solid var(--brand-primary, #ff3600);
 }
 :root[data-portal-theme="dark"] .assistant-process-step {
   color: var(--portal-text-2);
@@ -5210,14 +5221,6 @@
 :root[data-portal-theme="dark"] .assistant-process-step-raw pre {
   background: var(--portal-surface-3);
   color: var(--portal-text-1);
-}
-:root[data-portal-theme="dark"] .assistant-process-earlier {
-  border: 0;
-  background: transparent;
-  color: #9ca3af;
-}
-:root[data-portal-theme="dark"] .assistant-process-earlier:hover {
-  color: var(--portal-text-2);
 }
 :root[data-portal-theme="dark"] .assistant-process-source {
   border: 1px solid var(--portal-line, var(--portal-line));
@@ -5580,16 +5583,27 @@
 :root[data-portal-theme="dark"] .local-workspace-trigger.has-selection>svg:first-child {
   color: #ff5725;
 }
+:root[data-portal-theme="dark"] .local-tool-show-all {
+  border: 0;
+  background: none;
+  color: var(--portal-text-2);
+}
+:root[data-portal-theme="dark"] .local-tool-show-all:hover {
+  color: var(--portal-text-1);
+}
+:root[data-portal-theme="dark"] .local-tool-show-all:focus-visible,
+:root[data-portal-theme="dark"] .local-tool-file>button:focus-visible {
+  outline: 2px solid var(--brand-primary,#ff3600);
+}
+:root[data-portal-theme="dark"] .local-tool-attention {
+  color: #cb9471;
+}
 :root[data-portal-theme="dark"] .local-tool-card {
   color: var(--portal-text-2);
 }
-:root[data-portal-theme="dark"] .local-tool-status,
 :root[data-portal-theme="dark"] .local-tool-file {
   border: 1px solid var(--portal-line-subtle);
   background: var(--portal-surface-1);
-}
-:root[data-portal-theme="dark"] .local-tool-status>svg:first-child {
-  color: var(--portal-text-2);
 }
 :root[data-portal-theme="dark"] .local-tool-file>strong {
   color: var(--portal-text-1);

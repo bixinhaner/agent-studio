@@ -192,7 +192,6 @@ export const ROADMAP_EN_MESSAGES = {
   "notify.dismiss": "Not now",
 
   "process.completedIn": "Done · {duration}",
-  "process.planProgress": "{done}/{total} steps",
 
   "outputs.justGenerated": "Just generated",
   "outputs.typeAll": "All",
@@ -557,7 +556,6 @@ export const ROADMAP_ZH_MESSAGES: Record<RoadmapMessageKey, string> = {
   "notify.dismiss": "暂不",
 
   "process.completedIn": "已完成 · 用时 {duration}",
-  "process.planProgress": "{done}/{total} 步",
 
   "outputs.justGenerated": "刚刚生成",
   "outputs.typeAll": "全部",

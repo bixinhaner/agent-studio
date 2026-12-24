@@ -216,7 +216,9 @@ export function createLocalBridgeRouter(db: any, options: { isTaskRunning?: (thr
     else if (rpc.method === 'tools/list') result = { tools: localBridgeTools };
     else if (rpc.method === 'ping') result = {};
     else if (rpc.method === 'tools/call') {
-      const name = rpc.params?.name; const args = rpc.params?.arguments || {};
+      const name = rpc.params?.name;
+      // `purpose` is progress text for the portal, not an instruction for the computer.
+      const { purpose: _purpose, ...args } = rpc.params?.arguments || {};
       if (!localBridgeTools.some(t => t.name === name)) return fail('Unknown local tool');
       const output = name === 'local_request_result'
         ? await recoverLocalRequest(db, binding, String(args.request_id))

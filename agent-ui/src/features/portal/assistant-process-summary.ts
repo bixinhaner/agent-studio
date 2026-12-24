@@ -1,3 +1,5 @@
+import { isLocalToolPart, localToolOperation, localToolResultObject, safeLocalOperationPurpose } from "./workbench/local-tool-parts";
+
 type UnknownRecord = Record<string, unknown>;
 
 export type AssistantProcessStepKind = "reasoning" | "tool" | "source" | "meta" | "process" | "done" | "error" | "debug";
@@ -12,6 +14,9 @@ export type AssistantProcessCategory =
   | "files"
   | "agent"
   | "context"
+  | "local-read"
+  | "local-write"
+  | "local-open"
   | "other";
 
 export type AssistantProcessStepStatus = "running" | "done" | "error";
@@ -29,6 +34,16 @@ export interface AssistantProcessStep {
   detail?: string;
   startedAt?: number;
   endedAt?: number;
+  /** Set for steps on the user's computer. */
+  local?: { op: string; deviceName?: string };
+}
+
+/** One progress update from the assistant and the steps it took after saying it. */
+export interface AssistantProcessPhase {
+  id: string;
+  /** Missing for steps taken before the first update, or whose time is unknown. */
+  text?: string;
+  steps: AssistantProcessStep[];
 }
 
 export interface AssistantProcessSkill {
@@ -42,6 +57,10 @@ export interface AssistantProcessSummary {
   /** Model commentary / reasoning, in order, complete. */
   thoughts: string[];
   steps: AssistantProcessStep[];
+  /** Every update in order, each with its steps; the newest is last. */
+  phases: AssistantProcessPhase[];
+  /** Computers the steps ran on. */
+  devices: string[];
   counts: Partial<Record<AssistantProcessCategory, number>>;
   sourceCount: number;
   sources: Array<{ url: string; title: string }>;
@@ -109,7 +128,9 @@ function asKind(value: unknown): AssistantProcessStepKind {
 }
 
 function asTime(value: unknown): number | undefined {
-  if (typeof value !== "string" || !value.trim()) return undefined;
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  // Older live answers saved a localized, minute-precision label here: useless for ordering.
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(value.trim())) return undefined;
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : undefined;
 }
@@ -148,22 +169,22 @@ type RawStep = { id: string; kind: AssistantProcessStepKind; title: string; deta
 function pushStep(steps: AssistantProcessStep[], raw: RawStep): void {
   const normalized = normalizeTitle(raw.title);
   if (HIDDEN_STEP_TITLES.has(normalized) && raw.kind !== "error") return;
+  // The live stream logs a tool's arguments next to its start/finish rows: same step.
+  if (normalized.startsWith("tool · ")) return;
   const entry = classify(raw.title);
   const category: AssistantProcessCategory = entry?.category || "other";
   const isStart = entry ? entry.phase === "start" : GENERIC_START.test(raw.title.trim());
   const isError = raw.kind === "error";
-  const previous = steps[steps.length - 1];
+  // Steps can overlap (parallel searches), so look past the latest one.
+  const previous = isStart || isError
+    ? undefined
+    : [...steps].reverse().find((step) =>
+        step.status === "running" &&
+        (entry
+          ? step.category === category
+          : step.category === "other" && processStepKey(step.title) === processStepKey(raw.title)));
 
-  const pairsWithPrevious =
-    previous &&
-    previous.status === "running" &&
-    !isStart &&
-    !isError &&
-    (entry
-      ? previous.category === category
-      : previous.category === "other" && processStepKey(previous.title) === processStepKey(raw.title));
-
-  if (pairsWithPrevious && previous) {
+  if (previous) {
     previous.status = "done";
     previous.title = raw.title;
     previous.detail = raw.detail || previous.detail;
@@ -186,9 +207,80 @@ function pushStep(steps: AssistantProcessStep[], raw: RawStep): void {
   });
 }
 
+const LOCAL_OPERATION_CATEGORY: Record<string, AssistantProcessCategory> = {
+  exec: "command",
+  process: "command",
+  read: "local-read",
+  list: "local-read",
+  workspace_info: "local-read",
+  write: "local-write",
+  edit: "local-write",
+  mkdir: "local-write",
+  move: "local-write",
+  delete: "local-write",
+  open: "local-open"
+};
+
+/** Trace rows of local operations duplicate the operation itself; they only lend their time to older ones. */
+const LOCAL_TRACE_DETAIL = /(?:^|\n)server:\s*local_computer\s*(?:\n|$)/;
+
+function localStep(part: UnknownRecord, startedAt: number | undefined, running: boolean): AssistantProcessStep | null {
+  const op = localToolOperation(part.toolName);
+  // Checking on an earlier operation is bookkeeping, not a step of the work.
+  if (op === "request_result") return null;
+  const result = localToolResultObject(part.result);
+  const finished = part.result !== undefined;
+  const failed = part.isError === true || result.ok === false;
+  const deviceName = asText(result.device_name) || undefined;
+  return {
+    id: asText(part.toolCallId) || `local-${op}`,
+    kind: "tool",
+    category: LOCAL_OPERATION_CATEGORY[op] ?? "tool",
+    status: result.pending === true && running ? "running" : failed ? "error" : finished || !running ? "done" : "running",
+    title: op,
+    subject: safeLocalOperationPurpose(part.purpose ?? asRecord(part.args)?.purpose),
+    startedAt,
+    local: { op, ...(deviceName ? { deviceName } : {}) }
+  };
+}
+
+export function countProcessSteps(steps: readonly AssistantProcessStep[]): Partial<Record<AssistantProcessCategory, number>> {
+  const counts: Partial<Record<AssistantProcessCategory, number>> = {};
+  for (const step of steps) counts[step.category] = (counts[step.category] || 0) + 1;
+  return counts;
+}
+
+type TimedThought = { text: string; at?: number };
+
+function buildPhases(thoughts: TimedThought[], steps: AssistantProcessStep[]): AssistantProcessPhase[] {
+  const phases: AssistantProcessPhase[] = thoughts.map((thought, index) => ({ id: `phase-${index + 1}`, text: thought.text, steps: [] }));
+  const before: AssistantProcessPhase = { id: "phase-before", steps: [] };
+  const untimed: AssistantProcessPhase = { id: "phase-untimed", steps: [] };
+  const anyTimed = thoughts.some((thought) => thought.at !== undefined);
+  for (const step of steps) {
+    if (step.startedAt === undefined || (!anyTimed && thoughts.length > 0)) {
+      untimed.steps.push(step);
+      continue;
+    }
+    let target = before;
+    thoughts.forEach((thought, index) => {
+      if (thought.at !== undefined && thought.at <= step.startedAt!) target = phases[index];
+    });
+    target.steps.push(step);
+  }
+  return [before, ...phases, untimed].filter((phase) => phase.text || phase.steps.length > 0);
+}
+
 export function summarizeAssistantProcess(content: unknown, options: { running?: boolean } = {}): AssistantProcessSummary {
   const skills: AssistantProcessSkill[] = [];
   const thoughts: string[] = [];
+  const timedThoughts: TimedThought[] = [];
+  const addThought = (text: string, at?: number) => {
+    thoughts.push(text);
+    timedThoughts.push({ text, at });
+  };
+  const localParts: UnknownRecord[] = [];
+  const localTraceTimes = new Map<string, number>();
   const steps: AssistantProcessStep[] = [];
   const sourceUrls = new Set<string>();
   const sources: Array<{ url: string; title: string }> = [];
@@ -214,7 +306,12 @@ export function summarizeAssistantProcess(content: unknown, options: { running?:
 
     if (type === "reasoning") {
       const text = asText(item.text);
-      if (text) thoughts.push(text);
+      if (text) addThought(text);
+      continue;
+    }
+
+    if (isLocalToolPart(item)) {
+      localParts.push(item);
       continue;
     }
 
@@ -244,19 +341,21 @@ export function summarizeAssistantProcess(content: unknown, options: { running?:
         if (entry.status === "streaming") thinking = true;
         const lines = Array.isArray(entry.lines) ? entry.lines.map(asText).filter(Boolean) : [];
         const text = asText(entry.text);
-        if (lines.length > 0) {
-          thoughts.push(...lines);
-          added += lines.length;
-        } else if (text) {
-          thoughts.push(text);
+        const at = asTime(entry.last_event_at);
+        // Live `lines` break wherever the stream paused, so the full text reads better.
+        if (text) {
+          addThought(text, at);
           added += 1;
+        } else {
+          lines.forEach((line) => addThought(line, at));
+          added += lines.length;
         }
       }
       if (added === 0) {
         const lines = Array.isArray(data.lines) ? data.lines.map(asText).filter(Boolean) : [];
         const text = asText(data.text);
-        if (lines.length > 0) thoughts.push(...lines);
-        else if (text) thoughts.push(text);
+        if (lines.length > 0) lines.forEach((line) => addThought(line));
+        else if (text) addThought(text);
       }
       continue;
     }
@@ -270,7 +369,14 @@ export function summarizeAssistantProcess(content: unknown, options: { running?:
         if (kind === "error") hasError = true;
         const title = asText(row.title);
         if (!title) continue;
-        pushStep(steps, { id: asText(row.id) || `step-${++seq}`, kind, title, detail: asText(row.detail), at: asTime(row.at) });
+        const at = asTime(row.at_ms) ?? asTime(row.at);
+        const detail = asText(row.detail);
+        if (LOCAL_TRACE_DETAIL.test(detail)) {
+          const callId = asText(row.id).replace(/-tool$/, "");
+          if (at !== undefined && !localTraceTimes.has(callId)) localTraceTimes.set(callId, at);
+          continue;
+        }
+        pushStep(steps, { id: asText(row.id) || `step-${++seq}`, kind, title, detail, at });
       }
       continue;
     }
@@ -284,13 +390,27 @@ export function summarizeAssistantProcess(content: unknown, options: { running?:
     }
   }
 
+  for (const part of localParts) {
+    const startedAt = asTime(part.started_at) ?? localTraceTimes.get(asText(part.toolCallId));
+    const step = localStep(part, startedAt, options.running === true);
+    if (step) steps.push(step);
+  }
+  if (steps.every((step) => step.startedAt !== undefined)) steps.sort((left, right) => left.startedAt! - right.startedAt!);
+
+  const phases = buildPhases(timedThoughts, steps);
+  if (options.running) {
+    // A step whose finish was never reported must not keep spinning after the assistant moved on.
+    for (const phase of phases.slice(0, -1)) {
+      for (const step of phase.steps) if (step.status === "running") step.status = "done";
+    }
+  }
+
   // Once the run is over nothing is still "running".
   if (!options.running) {
     for (const step of steps) if (step.status === "running") step.status = "done";
   }
 
-  const counts: Partial<Record<AssistantProcessCategory, number>> = {};
-  for (const step of steps) counts[step.category] = (counts[step.category] || 0) + 1;
+  const counts = countProcessSteps(steps);
 
   const times = steps.flatMap((step) => [step.startedAt, step.endedAt]).filter((value): value is number => typeof value === "number");
   const durationMs = times.length >= 2 ? Math.max(...times) - Math.min(...times) : undefined;
@@ -299,6 +419,8 @@ export function summarizeAssistantProcess(content: unknown, options: { running?:
     skills,
     thoughts,
     steps,
+    phases,
+    devices: [...new Set(steps.flatMap((step) => step.local?.deviceName ?? []))],
     counts,
     sourceCount: sourceUrls.size,
     sources,

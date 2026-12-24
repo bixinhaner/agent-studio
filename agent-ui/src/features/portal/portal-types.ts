@@ -79,6 +79,8 @@ export type TimelineRow = {
   detail?: string;
   rawDetail?: string;
   at?: string;
+  /** Exact time for ordering; `at` is a display label. */
+  at_ms?: number;
 };
 
 export type TraceBatchPartData = {

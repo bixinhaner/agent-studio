@@ -47,6 +47,7 @@ import { UPLOAD_AWARE_ATTACHMENT_COMPONENTS, UploadAwareAttachment } from "./Upl
 import { ReasoningPart, SourcePart, useNowTicker } from "./AssistantProcessSummary";
 import { AssistantMessageEmpty } from "./AssistantRunningState";
 import { ProcessDataFallback } from "./ProcessDataPart";
+import { LocalToolResults } from "./workbench/LocalToolResults";
 
 export function messageTextForSuggestions(message: ThreadMessage): string {
   return message.content
@@ -601,6 +602,7 @@ export const AgentAssistantMessage: FC = () => {
             data: { Fallback: ProcessDataFallback as any }
           }}
         />
+        <LocalToolResults />
         <div className="portal-assistant-message-footer">
           <AgentAssistantActionBar />
           <MessageTimestamp />

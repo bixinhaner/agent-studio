@@ -1,3 +1,4 @@
+import { safeLocalOperationPurpose } from "../local-operation-purpose.js";
 import {
   collectRuntimeCompletion,
   type RuntimeCompletionTextMode,
@@ -644,6 +645,7 @@ export class CodexRunProjection {
       }
     }
     this.traceRows.push(...projection.traceRows);
+    this.recordStartedLocalTool(event, projection);
     if (projection.toolCall?.server === "local_computer") {
       const tool = projection.toolCall;
       let result: any = tool.result;
@@ -663,8 +665,11 @@ export class CodexRunProjection {
         ...(tool.errorMessage || typeof result?.error === "string" ? { error: tool.errorMessage || result.error } : {})
       };
       const toolCallId = tool.id || `local-${this.localToolParts.size}`;
+      const purpose = safeLocalOperationPurpose(tool.args.purpose);
+      const startedAt = this.localToolParts.get(toolCallId)?.started_at ?? this.now();
       this.localToolParts.set(toolCallId, {
         type: "tool-call", toolCallId, toolName: tool.name, args: {}, argsText: "{}",
+        started_at: startedAt, ...(purpose ? { purpose } : {}),
         result: summary, ...(summary.ok ? {} : { isError: true })
       });
     }
@@ -722,6 +727,19 @@ export class CodexRunProjection {
     this.pendingLiveCommentaryEntry = undefined;
     this.commentarySeq = 0;
     this.agentMessagePhaseById.clear();
+  }
+
+  /** Another device following this turn sees the step while it runs, placed under the right update. */
+  private recordStartedLocalTool(event: RuntimeStreamEvent, projection: CodexRuntimeEventProjection): void {
+    if (projection.itemType !== "mcp_tool_call" || projection.eventType !== "item.started") return;
+    const item = asRecord(asRecord(event.raw)?.item);
+    const tool = trimOrUndefined(item?.tool);
+    if (item?.server !== "local_computer" || !tool || !projection.itemId || this.localToolParts.has(projection.itemId)) return;
+    const purpose = safeLocalOperationPurpose(asRecord(item.arguments)?.purpose);
+    this.localToolParts.set(projection.itemId, {
+      type: "tool-call", toolCallId: projection.itemId, toolName: `local_computer.${tool}`, args: {}, argsText: "{}",
+      started_at: this.now(), ...(purpose ? { purpose } : {})
+    });
   }
 
   private resolveAgentMessagePhase(projection: CodexRuntimeEventProjection): string | undefined {

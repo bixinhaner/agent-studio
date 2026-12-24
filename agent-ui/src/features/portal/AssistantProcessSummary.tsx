@@ -7,12 +7,15 @@ import { ArtifactFileList } from "../artifacts/ArtifactFileList";
 import { type PortalLocale, type PortalMessageKey, usePortalI18n } from "./i18n";
 import {
   type AssistantProcessCategory,
+  type AssistantProcessPhase,
   type AssistantProcessSkill,
   type AssistantProcessStep,
   type AssistantProcessSummary,
+  countProcessSteps,
   summarizeAssistantProcess,
   SUMMARIZED_PROCESS_PART_NAMES
 } from "./assistant-process-summary";
+import { isLocalToolPart } from "./workbench/local-tool-parts";
 import { asRecord, shorten } from "./portal-value-utils";
 import { type RuntimeSkillOption } from "./portal-types";
 import { coerceDate, type PortalTranslate } from "./portal-formatting";
@@ -36,6 +39,7 @@ export function isSummarizedProcessContentPart(part: unknown): boolean {
   const item = asRecord(part);
   if (!item) return false;
   if (item.type === "reasoning") return typeof item.text === "string" && item.text.trim().length > 0;
+  if (isLocalToolPart(item)) return true;
   return item.type === "data" && typeof item.name === "string" && SUMMARIZED_PROCESS_PART_NAMES.has(item.name);
 }
 
@@ -110,15 +114,16 @@ export const AssistantSkillTags: FC<{ skills: AssistantProcessSkill[]; onShowSte
 };
 
 /**
- * Commentary, trace, process and "instructions read" parts are folded into one
+ * Commentary, trace, process, local computer and "instructions read" parts are folded into one
  * summary line. Only the first such part of a message renders it; the rest render nothing.
  */
-export const SummarizedProcessPart: FC<{ data?: unknown; reasoningText?: string }> = ({ data, reasoningText }) => {
+export const SummarizedProcessPart: FC<{ data?: unknown; reasoningText?: string; toolCallId?: string }> = ({ data, reasoningText, toolCallId }) => {
   const isFirst = useAuiState((s) => {
     const content = s.message.content as readonly unknown[];
     const first = asRecord(content.find(isSummarizedProcessContentPart));
     if (!first) return false;
     if (reasoningText !== undefined) return first.type === "reasoning" && first.text === reasoningText;
+    if (toolCallId !== undefined) return first.type === "tool-call" && first.toolCallId === toolCallId;
     return first.type === "data" && first.data === data;
   });
   return isFirst ? <AssistantProcessSummaryBlock /> : null;
@@ -159,10 +164,32 @@ export const PROCESS_CATEGORY_KEYS: Record<AssistantProcessCategory, { done: Por
   files: { done: "process.step.files", running: "process.step.filesRunning", count: "process.count.files" },
   agent: { done: "process.step.agent", running: "process.step.agentRunning", count: "process.count.agent" },
   context: { done: "process.step.context", running: "process.step.contextRunning", count: "process.count.context" },
+  "local-read": { done: "localTool.read", running: "localTool.read", count: "process.count.localRead" },
+  "local-write": { done: "localTool.write", running: "localTool.write", count: "process.count.localWrite" },
+  "local-open": { done: "localTool.open", running: "localTool.open", count: "process.count.localOpen" },
   other: { done: "process.stepCount", running: "process.stepCount" }
 };
 
+const LOCAL_OPERATION_KEYS: Record<string, PortalMessageKey> = {
+  workspace_info: "localTool.workspaceInfo",
+  read: "localTool.read",
+  list: "localTool.list",
+  write: "localTool.write",
+  edit: "localTool.edit",
+  mkdir: "localTool.mkdir",
+  move: "localTool.move",
+  delete: "localTool.delete",
+  exec: "localTool.exec",
+  process: "localTool.process",
+  open: "localTool.open"
+};
+
 export function processStepLabel(step: AssistantProcessStep, t: PortalTranslate, locale: PortalLocale): { action: string; subject?: string } {
+  if (step.local) {
+    const action = t(LOCAL_OPERATION_KEYS[step.local.op] ?? "localTool.task");
+    if (step.status === "error") return { action: t("process.step.localIncomplete", { action }), subject: step.subject };
+    return { action: step.status === "running" ? t("process.step.localRunning", { action }) : action, subject: step.subject };
+  }
   if (step.status === "error") return { action: t("process.step.error") };
   if (step.category === "other") {
     const title = locale === "zh-CN" ? PROCESS_STEP_TITLE_ZH[step.title] || step.title : step.title;
@@ -172,16 +199,22 @@ export function processStepLabel(step: AssistantProcessStep, t: PortalTranslate,
   return { action: t(step.status === "running" ? keys.running : keys.done), subject: step.subject };
 }
 
-export function processSummarySegments(summary: AssistantProcessSummary, t: PortalTranslate): string[] {
+export function processCountSegments(counts: AssistantProcessSummary["counts"], t: PortalTranslate): string[] {
   const segments: string[] = [];
-  const order: AssistantProcessCategory[] = ["search", "tool", "command", "image-generate", "image-inspect", "files", "agent", "plan", "context"];
+  const order: AssistantProcessCategory[] = ["search", "tool", "command", "local-read", "local-write", "local-open", "image-generate", "image-inspect", "files", "agent", "plan", "context"];
   for (const category of order) {
-    const count = summary.counts[category];
+    const count = counts[category];
     const key = PROCESS_CATEGORY_KEYS[category].count;
     if (count && key) segments.push(t(key, { count }));
   }
-  const other = summary.counts.other;
+  const other = counts.other;
   if (other) segments.push(t(other === 1 ? "process.stepCount" : "process.stepCountPlural", { count: other }));
+  return segments;
+}
+
+export function processSummarySegments(summary: AssistantProcessSummary, t: PortalTranslate): string[] {
+  const segments = processCountSegments(summary.counts, t);
+  if (summary.devices.length > 0) segments.push(t("process.onDevice", { device: summary.devices.join(", ") }));
   if (summary.sourceCount > 0) segments.push(t("process.sources", { count: summary.sourceCount }));
   if (summary.durationMs) segments.push(t("process.duration", { duration: formatProcessDuration(summary.durationMs, t) }));
   return segments;
@@ -215,51 +248,71 @@ export const ProcessStepRow: FC<{ step: AssistantProcessStep; showRawDetail: boo
   );
 };
 
-export const ProcessThoughts: FC<{ thoughts: string[] }> = ({ thoughts }) =>
-  thoughts.length > 0 ? (
-    <div className="assistant-process-thoughts">
-      {thoughts.map((line, index) => (
-        <p key={`${index}-${line.slice(0, 16)}`}>{line}</p>
-      ))}
+/** What was done after one update: a single step as is, several as one count line that opens. */
+const ProcessPhaseSteps: FC<{ steps: AssistantProcessStep[]; showRawDetail: boolean; live?: boolean }> = ({ steps, showRawDetail, live }) => {
+  const { t } = usePortalI18n();
+  const [open, setOpen] = useState(false);
+  const finished = steps.filter((step) => step.status !== "running");
+  const running = steps.filter((step) => step.status === "running");
+  const failedCount = finished.filter((step) => step.status === "error").length;
+  return (
+    <div className="assistant-process-phase-steps">
+      {finished.length > 1 ? (
+        <button type="button" className="assistant-process-phase-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+          <span className="assistant-process-step-icon" aria-hidden="true"><CheckIcon size={13} strokeWidth={2.6} /></span>
+          <span className="assistant-process-phase-count">
+            {[
+              ...processCountSegments(countProcessSteps(finished), t),
+              ...(failedCount ? [t("process.count.incomplete", { count: failedCount })] : [])
+            ].join(" · ")}
+          </span>
+          <ChevronDownIcon size={13} className="assistant-process-summary-chevron" aria-hidden="true" />
+        </button>
+      ) : null}
+      {finished.length === 1 || (open && finished.length > 0) ? (
+        <ol className={`assistant-process-steps${finished.length > 1 ? " is-nested" : ""}`}>
+          {finished.map((step) => <ProcessStepRow key={step.id} step={step} showRawDetail={showRawDetail} />)}
+        </ol>
+      ) : null}
+      {running.length > 0 ? (
+        <ol className="assistant-process-steps">
+          {running.map((step) => <ProcessStepRow key={step.id} step={step} showRawDetail={showRawDetail} live={live} />)}
+        </ol>
+      ) : null}
     </div>
+  );
+};
+
+/** Every update stays visible in order, each followed by its own steps, so the newest progress is always last. */
+export const ProcessPhases: FC<{ phases: AssistantProcessPhase[]; showRawDetail: boolean; live?: boolean }> = ({ phases, showRawDetail, live }) =>
+  phases.length > 0 ? (
+    <ol className="assistant-process-phases">
+      {phases.map((phase) => (
+        <li key={phase.id} className="assistant-process-phase">
+          {phase.text ? <p className="assistant-process-phase-text">{phase.text}</p> : null}
+          {phase.steps.length > 0 ? <ProcessPhaseSteps steps={phase.steps} showRawDetail={showRawDetail} live={live} /> : null}
+        </li>
+      ))}
+    </ol>
   ) : null;
 
-/** Before the answer starts: the plan (complete), a growing step list and progress hints. */
+/** Before the answer starts: every update so far with its steps, the current step last. */
 export const AssistantWorkingPanel: FC<{ summary: AssistantProcessSummary; startedAt?: number }> = ({ summary, startedAt }) => {
   const { t } = usePortalI18n();
   const { showRawDetail } = useContext(ProcessTracePreferencesContext);
-  const [showEarlier, setShowEarlier] = useState(false);
   const now = useNowTicker(true);
-  const visibleCount = 3;
-  const hiddenCount = showEarlier ? 0 : Math.max(0, summary.steps.length - visibleCount);
-  const visibleSteps = summary.steps.slice(hiddenCount);
   const elapsedMs = startedAt ? now - startedAt : 0;
   const meta: string[] = [];
+  if (summary.devices.length > 0) meta.push(t("process.onDevice", { device: summary.devices.join(", ") }));
   if (summary.sourceCount > 0) meta.push(t("process.sources", { count: summary.sourceCount }));
   if (elapsedMs >= 10_000) meta.push(t("process.live.elapsed", { duration: formatProcessDuration(elapsedMs, t) }));
   const hasRunningStep = summary.steps.some((step) => step.status === "running");
-  const doneSteps = summary.steps.filter((step) => step.status === "done").length;
-  if (summary.steps.length >= 2) meta.unshift(t("process.planProgress", { done: doneSteps, total: summary.steps.length }));
 
   return (
     <div className="assistant-process-working" role="status" aria-live="polite">
       <AssistantSkillTags skills={summary.skills} />
-      <ProcessThoughts thoughts={summary.thoughts} />
-      {summary.steps.length > 0 ? (
-        <ol className="assistant-process-steps">
-          {hiddenCount > 0 ? (
-            <li className="assistant-process-step is-earlier">
-              <button type="button" className="assistant-process-earlier" onClick={() => setShowEarlier(true)}>
-                {t("process.live.earlier", { count: hiddenCount })}
-              </button>
-            </li>
-          ) : null}
-          {visibleSteps.map((step) => (
-            <ProcessStepRow key={step.id} step={step} showRawDetail={showRawDetail} live />
-          ))}
-        </ol>
-      ) : null}
-      {!hasRunningStep && summary.steps.length === 0 && summary.thoughts.length === 0 ? (
+      <ProcessPhases phases={summary.phases} showRawDetail={showRawDetail} live />
+      {!hasRunningStep ? (
         <span className="assistant-process-step-action is-live">{t("trace.thinking")}</span>
       ) : null}
       {meta.length > 0 || elapsedMs >= 60_000 ? (
@@ -325,14 +378,7 @@ export const AssistantProcessSummaryBlock: FC = () => {
       </button>
       {open ? (
         <div className="assistant-process-details">
-          <ProcessThoughts thoughts={summary.thoughts} />
-          {summary.steps.length > 0 ? (
-            <ol className="assistant-process-steps">
-              {summary.steps.map((step) => (
-                <ProcessStepRow key={step.id} step={step} showRawDetail={showRawDetail} />
-              ))}
-            </ol>
-          ) : null}
+          <ProcessPhases phases={summary.phases} showRawDetail={showRawDetail} live={isRunning} />
           {summary.sources.length > 0 ? (
             <div className="assistant-process-sources">
               {summary.sources.map((source) => (

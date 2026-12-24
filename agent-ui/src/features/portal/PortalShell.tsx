@@ -3643,7 +3643,26 @@ export function PortalShell(props: {
               }
             }
 
-            if (processEnabled && itemType && (isStarted || isCompleted)) {
+            // Operations on the user's computer have their own content part.
+            const isLocalComputerItem = itemType === "mcp_tool_call" && item?.server === "local_computer";
+            if (!processEnabled && !isLocalComputerItem && itemType !== "reasoning" && (isStarted || isCompleted)) {
+              // Everyone sees how far the task is; commands and tool details need the trace setting.
+              const progress = codexLifecycleProcessTrace(itemType, isStarted ? "started" : "completed", item);
+              if (progress) {
+                updates.push({
+                  type: "data",
+                  name: "codex_process",
+                  data: {
+                    kind: progress.kind,
+                    at: new Date().toISOString(),
+                    title: progress.title,
+                    detail: itemType === "web_search" ? progress.detail : undefined
+                  } satisfies ProcessData
+                });
+              }
+            }
+
+            if (processEnabled && !isLocalComputerItem && itemType && (isStarted || isCompleted)) {
               const completedTraceHandledElsewhere = [
                 "reasoning",
                 "command_execution",
@@ -3740,7 +3759,8 @@ export function PortalShell(props: {
               const localDeviceName = server === "local_computer" ? localWorkspace.selectionRef.current?.device_name : undefined;
               // Stamp the computer like the saved card does, so the live card keeps it after the user switches folders.
               const parsedLocalResult = localDeviceName ? localToolResultObject(item?.result) : {};
-              const result = Object.keys(parsedLocalResult).length > 0 ? { ...parsedLocalResult, device_name: localDeviceName } : item?.result;
+              const result = Object.keys(parsedLocalResult).length > 0 ? { ...parsedLocalResult, device_name: localDeviceName }
+                : isLocalComputerItem && isCompleted && errMsg ? { ok: false, error: errMsg } : item?.result;
               const toolName = [server, tool].filter(Boolean).join(".") || "mcp_tool_call";
               const crestTrace = crestActionTrace(toolName, args, result, errMsg);
               const rawDetail = [
@@ -3758,9 +3778,10 @@ export function PortalShell(props: {
                 args,
                 argsText: JSON.stringify(args),
                 ...(isCompleted && result != null ? { result } : {}),
+                ...(isLocalComputerItem ? { started_at: Date.now() } : {}),
                 ...(errMsg ? { isError: true } : {})
               });
-              if (isCompleted && processEnabled) updates.push({
+              if (isCompleted && processEnabled && !isLocalComputerItem) updates.push({
                 type: "data",
                 name: "codex_process",
                 data: {

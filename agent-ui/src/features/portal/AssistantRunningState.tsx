@@ -1,7 +1,7 @@
 import { type FC, useContext } from "react";
 import { type EmptyMessagePartProps, useAui } from "@assistant-ui/react";
 import { useAuiState } from "@assistant-ui/store";
-import { LocalToolCard } from "./workbench/LocalToolCard";
+import { isLocalToolPart } from "./workbench/local-tool-parts";
 import { usePortalThreadUserSendIntent } from "./PortalThread";
 import { PortalChatRecoveryNotice } from "./PortalChatRecoveryNotice";
 import { usePortalI18n } from "./i18n";
@@ -10,9 +10,11 @@ import { RUNNING_STAGE_IMAGE_HINT_TEXT } from "./portal-constants";
 import { formatAssistantErrorNotice } from "./portal-formatting";
 import { PortalChatRecoveryContext, RunningStageTextContext, ThreadMutationReadOnlyContext } from "./portal-contexts";
 import { AssistantErrorNoticeCard } from "./PortalBanners";
-import { isSummarizedProcessContentPart } from "./AssistantProcessSummary";
+import { isSummarizedProcessContentPart, SummarizedProcessPart } from "./AssistantProcessSummary";
 
-export const HiddenToolFallback: FC<any> = (props) => <LocalToolCard {...props} />;
+/** Operations on the user's computer join the process summary; other tool calls have no view of their own. */
+export const HiddenToolFallback: FC<any> = ({ toolName, toolCallId }) =>
+  isLocalToolPart({ type: "tool-call", toolName }) ? <SummarizedProcessPart toolCallId={toolCallId} /> : null;
 
 export const AssistantLiveStatus: FC<{ title: string; compact?: boolean }> = ({ title, compact }) => {
   const { t } = usePortalI18n();
