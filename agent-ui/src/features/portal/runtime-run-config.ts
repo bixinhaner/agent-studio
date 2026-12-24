@@ -1,5 +1,10 @@
-import { DEFAULT_MODEL, modelOptionsFromCatalog, normalizeReasoningEffortForModel } from "../../lib/model-config";
-import { type PortalRuntimeOptions } from "../modes/types";
+import {
+  DEFAULT_MODEL,
+  modelOptionsFromCatalog,
+  normalizeReasoningEffortForModel,
+  type ReasoningEffort
+} from "../../lib/model-config";
+import { type PortalRuntimeOptions, type RuntimeModeSnapshot } from "../modes/types";
 import { type AppliedConfig, type RuntimeSkillOption } from "./portal-types";
 import { DEFAULT_WORKSPACE } from "./portal-constants";
 
@@ -51,6 +56,15 @@ export function buildCodexRunConfig(
 export function findRuntimeMode(options: PortalRuntimeOptions | null, modeId: string) {
   if (!options) return undefined;
   return options.modes.find((mode) => mode.id === modeId);
+}
+
+/** Same order as the server: the user's own setting, then the task, then the assistant default. */
+export function displayedReasoningEffort(
+  options: PortalRuntimeOptions | null,
+  mode: RuntimeModeSnapshot,
+  threadEffort: ReasoningEffort | undefined
+): ReasoningEffort {
+  return (options?.userReasoningEffort || threadEffort || mode.runtimeProfile.defaultReasoningEffort) as ReasoningEffort;
 }
 
 export function normalizeRuntimeConfig(cfg: AppliedConfig, runtimeOptions?: PortalRuntimeOptions | null): AppliedConfig {

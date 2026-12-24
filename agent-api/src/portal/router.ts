@@ -108,6 +108,7 @@ export function createPortalRouter(options: {
   runtimeOptions: Pick<PortalRuntimeOptionService, "resolve">;
   modelCatalog: Pick<CodexModelCatalogService, "getCatalog">;
   listDepartmentIdsForUser(userId: string): Promise<string[]>;
+  getUserReasoningEffort(userId: string): Promise<string | undefined>;
   productFeedback?: Pick<ProductFeedbackRepository, "create">;
   customerExperienceIssues?: Pick<CustomerExperienceIssueReporter, "reportProductFeedback">;
   subscriptionEntitlements?: Pick<SubscriptionEntitlementService, "getPortalSubscriptionStatus">;
@@ -130,7 +131,7 @@ export function createPortalRouter(options: {
       const departmentIds = isInternalOrganizationType(req.currentOrganization?.type)
         ? await options.listDepartmentIdsForUser(currentUser.id)
         : [];
-      const [resolved, modelCatalog] = await Promise.all([
+      const [resolved, modelCatalog, userReasoningEffort] = await Promise.all([
         options.runtimeOptions.resolve({
           organizationId: req.currentOrganization?.id,
           userId: currentUser.id,
@@ -146,9 +147,10 @@ export function createPortalRouter(options: {
             ? "external"
             : "internal"
         }),
-        options.modelCatalog.getCatalog({ maxWaitMs: 100 })
+        options.modelCatalog.getCatalog({ maxWaitMs: 100 }),
+        options.getUserReasoningEffort(currentUser.id)
       ]);
-      res.json(toPortalRuntimeOptions(resolved, modelCatalog));
+      res.json(toPortalRuntimeOptions(resolved, modelCatalog, userReasoningEffort));
     } catch (error) {
       res.status(500).json({
         detail: error instanceof Error ? error.message : "failed to resolve portal runtime options"

@@ -14,9 +14,15 @@ export type PortalRuntimeOptionPublicMode = Omit<PortalRuntimeOptionMode, "avail
 export type PortalRuntimeOptions = Omit<PortalRuntimeOptionServiceResult, "modes"> & {
   modes: PortalRuntimeOptionPublicMode[];
   modelCatalog: CodexModelCatalog;
+  /** Effort an admin set for this user; the Portal shows it instead of the task or assistant value. */
+  userReasoningEffort?: string;
 };
 
-export function toPortalRuntimeOptions(input: PortalRuntimeOptionServiceResult, modelCatalog: CodexModelCatalog): PortalRuntimeOptions {
+export function toPortalRuntimeOptions(
+  input: PortalRuntimeOptionServiceResult,
+  modelCatalog: CodexModelCatalog,
+  userReasoningEffort?: string
+): PortalRuntimeOptions {
   return {
     modes: input.modes.map((mode) => ({
       id: mode.id,
@@ -34,6 +40,7 @@ export function toPortalRuntimeOptions(input: PortalRuntimeOptionServiceResult, 
     defaults: {
       mode: input.defaults.mode
     },
-    modelCatalog
+    modelCatalog,
+    ...(userReasoningEffort ? { userReasoningEffort } : {})
   };
 }

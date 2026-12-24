@@ -69,4 +69,6 @@ export type PortalRuntimeOptions = {
     mode: string;
   };
   modelCatalog: RuntimeModelCatalog;
+  /** Effort an admin set for this user; the server applies it to every task. */
+  userReasoningEffort?: string;
 };

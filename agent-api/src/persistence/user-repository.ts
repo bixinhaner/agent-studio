@@ -270,7 +270,7 @@ export class UserRepository implements UserRepositoryLike {
   /** One query for many users (analytics pages resolve hundreds of ids at once). */
   /**
    * Reasoning effort an admin set for one user (`preferences_json.runtime.reasoningEffort`).
-   * Kept out of the user record so it is neither sent to clients nor editable by them.
+   * Kept out of the portal preferences so users cannot edit it; the Portal only displays it.
    */
   async getRuntimeReasoningEffort(id: string): Promise<string | undefined> {
     const normalizedId = trimOrUndefined(id);

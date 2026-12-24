@@ -12446,6 +12446,7 @@ registerCommonApiRoutes(app, {
     runtimeOptions: portalRuntimeOptions,
     modelCatalog: codexModelCatalog,
     listDepartmentIdsForUser: (userId) => listDepartmentSubjectIdsForUser(userId),
+    getUserReasoningEffort: (userId) => users.getRuntimeReasoningEffort(userId),
     productFeedback,
     customerExperienceIssues,
     subscriptionEntitlements

@@ -234,6 +234,7 @@ import {
 import { guessThreadTitle } from "./thread-title";
 import {
   buildCodexRunConfig,
+  displayedReasoningEffort,
   findRuntimeMode,
   formatDirectories,
   normalizeKnowledgeSetIds,
@@ -1185,9 +1186,8 @@ export function PortalShell(props: {
       const model = !hasUserOverride && persistedModeId && persistedModeId === selectedMode.id && persistedModel
         ? persistedModel
         : selectedMode.runtimeProfile.defaultModel;
-      const reasoningEffort = !hasUserOverride && persistedModeId && persistedModeId === selectedMode.id && activeThread?.reasoning_effort
-        ? activeThread.reasoning_effort
-        : selectedMode.runtimeProfile.defaultReasoningEffort as ReasoningEffort;
+      const threadEffort = !hasUserOverride && persistedModeId === selectedMode.id ? activeThread?.reasoning_effort : undefined;
+      const reasoningEffort = displayedReasoningEffort(runtimeOptions, selectedMode, threadEffort);
       return {
         ...prev,
         model,

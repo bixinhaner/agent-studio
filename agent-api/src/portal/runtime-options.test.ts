@@ -61,4 +61,11 @@ describe("toPortalRuntimeOptions", () => {
     expect(output.modes[0]?.availableSkills[0]).not.toHaveProperty("activationPrompt");
     expect(output.modes[0]?.availableSkills[0]).not.toHaveProperty("sourcePath");
   });
+
+  it("includes the user's effort only when one is set", () => {
+    const input = { modes: [], recentSkillIds: [], canUpload: true, defaults: { mode: "" } };
+    const catalog = { models: [], source: "fallback" as const, fetchedAt: "2026-07-16T00:00:00.000Z" };
+    expect(toPortalRuntimeOptions(input, catalog, "high").userReasoningEffort).toBe("high");
+    expect(toPortalRuntimeOptions(input, catalog)).not.toHaveProperty("userReasoningEffort");
+  });
 });
