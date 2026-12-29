@@ -97,12 +97,12 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
-/** Matches the skill directory in any release (paths differ per release and chat slot). */
-const SKILL_PATH_PATTERN = /runtime-skills[\\/]a2ui(?:[\\/]|\b)/;
+/** Matches the built-in skill directories in any release (paths differ per release and chat slot). */
+const SKILL_PATH_PATTERN = /runtime-skills[\\/](?:a2ui|local-computer)(?:[\\/]|\b)/;
 
 /**
- * True for a runtime event in which the agent reads the Live Cards skill or
- * runs its validator. The portal leaves these out of the steps it shows and
+ * True for a runtime event in which the agent reads the Live Cards skill, runs
+ * its validator, or reads the guide for continuing on the user's computer. The portal leaves these out of the steps it shows and
  * stores, so users never see the machinery behind a card.
  */
 export function isLiveCardsSkillRuntimeEvent(event: { raw?: unknown }): boolean {

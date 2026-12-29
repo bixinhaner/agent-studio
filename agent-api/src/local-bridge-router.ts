@@ -1,6 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { LOCAL_COMPUTER_PORTAL_HOSTS } from './local-computer-hint.js';
 import { authenticateBinding, bindLocalRoot, enrollHost, unpairServiceDevice, bindingOut, bridgeHash, bridgeOnline, clientUpdateMessage, clientUpdateRequired, clientVersionOutdated, enqueueLocalCommand, localBridgeBinding, recoverLocalRequest, runLocalTool, waitLocalCommand } from './local-bridge-service.js';
 import { localBridgeTools } from './local-bridge-tools.js';
 import { cancelLocalOperations, completeLocalOperation } from './local-bridge-audit.js';
@@ -70,7 +71,7 @@ export function createLocalBridgeRouter(db: any, options: { isTaskRunning?: (thr
     let returnUrl: string | undefined;
     if (input.return_url) {
       const url = new URL(input.return_url);
-      if (url.protocol !== 'https:' || !['bailey.baicells.com', 'aiagent.indonesiacentral.cloudapp.azure.com'].includes(url.hostname)) return fail('Invalid Portal return address');
+      if (url.protocol !== 'https:' || !LOCAL_COMPUTER_PORTAL_HOSTS.includes(url.hostname)) return fail('Invalid Portal return address');
       url.searchParams.delete('local_connection'); returnUrl = url.toString();
     }
     if (input.thread_id && !await db.thread.findFirst({ where: { id: input.thread_id, userId: user(req).id, organizationId: req.currentOrganization!.id, channel: 'portal' } })) return fail('Task not found', 404);

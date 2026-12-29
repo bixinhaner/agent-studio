@@ -75,6 +75,7 @@ describe("Live Cards skill steps stay out of the portal", () => {
   it("leaves every other step visible", () => {
     expect(isLiveCardsSkillRuntimeEvent(command("rg -n Nova246 /data/knowledge-sets"))).toBe(false);
     expect(isLiveCardsSkillRuntimeEvent(command("cat /skills/a2ui-notes/SKILL.md"))).toBe(false);
+    expect(isLiveCardsSkillRuntimeEvent(command("cat /r/agent-api/runtime-skills/local-computer/SKILL.md"))).toBe(true);
     expect(isLiveCardsSkillRuntimeEvent({ raw: { item: { type: "agent_message", text: "runtime-skills/a2ui" } } })).toBe(false);
     expect(isLiveCardsSkillRuntimeEvent({})).toBe(false);
   });

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 import { isLiveCardsSkillRuntimeEvent, portalA2uiRuntimeHints } from "./a2ui/portal-a2ui.js";
+import { portalLocalComputerHints } from "./local-computer-hint.js";
 import { registerCommonApiRoutes } from "./app-routes.js";
 import { createOrgTeamService } from "./org-team/service.js";
 import { createPrismaOrgTeamStore } from "./org-team/store.js";
@@ -15284,10 +15285,23 @@ app.post("/api/chat/stream", async (req: Request, res: Response) => {
     // The memory chip marks only turns where Codex really looked something up in its memory.
     const memoryReadObserver = new CodexMemoryReadObserver({ codexHome: codexHomeFromRunConfig(currentSession.codexRunConfig) });
     // Per-turn only (not in the run config), so Live Cards never changes runtime fingerprints.
-    const liveCardsSettings = await timing.time("chat_stream.resolve_live_cards", async () =>
-      (await systemSettings.getCurrentPublished())?.payload.liveCards ?? createDefaultSystemSettingsPayload().liveCards
+    const publishedPortalSettings = await timing.time("chat_stream.resolve_live_cards", async () =>
+      (await systemSettings.getCurrentPublished())?.payload ?? createDefaultSystemSettingsPayload()
     );
-    const portalTurnHints = portalA2uiRuntimeHints({ ...currentUser, email: req.currentUser?.email }, liveCardsSettings);
+    const liveCardsHints = portalA2uiRuntimeHints(
+      { ...currentUser, email: req.currentUser?.email },
+      publishedPortalSettings.liveCards ?? createDefaultSystemSettingsPayload().liveCards
+    );
+    const localComputerHints = await timing.time("chat_stream.resolve_local_computer_hint", () =>
+      portalLocalComputerHints(db, {
+        userId: currentUser.id,
+        email: req.currentUser?.email,
+        threadId: portalThread.id,
+        host: req.get("host"),
+        visibility: publishedPortalSettings.localBridgeVisibility ?? createDefaultSystemSettingsPayload().localBridgeVisibility
+      })
+    );
+    const portalTurnHints = [...liveCardsHints, ...localComputerHints];
     const baseRuntimeMessage = withExplicitSkillMentions(
       withSkillActivationPrompts(input.message, turnRunConfig, portalTurnHints),
       turnSkills
@@ -15315,7 +15329,8 @@ app.post("/api/chat/stream", async (req: Request, res: Response) => {
       inputLength: input.message.length,
       runtimePromptLength: runtimeMessage.length,
       skillActivationPromptApplied: runtimeMessage !== input.message,
-      a2uiRendererAnnounced: portalTurnHints.length > 0,
+      a2uiRendererAnnounced: liveCardsHints.length > 0,
+      localComputerAnnounced: localComputerHints.length > 0,
       selectedSkillCount: turnSkills.length,
       explicitSkillInputCount: turnSkillInputs.length
     });
