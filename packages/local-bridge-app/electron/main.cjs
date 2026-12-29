@@ -6,10 +6,14 @@ const runtimeDir = app.isPackaged ? path.join(process.resourcesPath, 'local-runt
 const { createExecutor } = require(path.join(runtimeDir, 'executor.cjs'));
 const { runTransport } = require(path.join(runtimeDir, 'transport.cjs'));
 const { createUpdater } = require('./updater.cjs');
+const { createWindowGuard } = require('./window-guard.cjs');
+// This small window gains nothing from the GPU, and faulty drivers or Windows' hidden-window
+// detection can leave it blank after hours in the tray. Must run before the app is ready.
+if (process.platform !== 'darwin') { app.disableHardwareAcceleration(); app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); }
 const RELAY_URL = process.env.AGENT_STUDIO_RELAY_URL || 'https://aiagent.indonesiacentral.cloudapp.azure.com';
 const PORTAL_URL = process.env.AGENT_STUDIO_PORTAL_URL || 'https://bailey.baicells.com/?view=workspace';
 const ACTIVITY_LIMIT = 30;
-let mainWindow, tray, controller, loop, executor, updater, quitting = false, ready = false;
+let mainWindow, windowGuard, tray, controller, loop, executor, updater, quitting = false, ready = false;
 let config = { relayUrl: RELAY_URL, token: '', deviceId: '', deviceName: os.hostname(), roots: [], paused: false, autoStartSet: false };
 let status = { connected: false, error: '', pendingDeliveries: 0, deliveryError: '', running: 0 };
 let authInvalid = false, lastWorkAt = 0;
@@ -33,7 +37,7 @@ function state() {
     ...status
   };
 }
-function emit() { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bridge:state', state()); refreshTray(); }
+function emit() { if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isCrashed()) mainWindow.webContents.send('bridge:state', state()); refreshTray(); }
 async function api(endpoint, init = {}) {
   let response;
   try {
@@ -91,7 +95,25 @@ async function pair(code) {
   await saveConfig(); void startPolling(); emit();
   await chooseRoot(result.connection_id, result.return_url); return state();
 }
-function showWindow() { if (mainWindow) { mainWindow.show(); if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); } }
+function showWindow() { if (mainWindow) { mainWindow.show(); if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); void windowGuard?.verify(); } }
+/** Technical window events only: no file names, commands or account data. */
+function logWindow(message) {
+  const file = path.join(app.getPath('userData'), 'window.log');
+  void (async () => {
+    const stat = await fs.stat(file).catch(() => null);
+    if (stat && stat.size > 256 * 1024) await fs.rename(file, file + '.old');
+    await fs.appendFile(file, `${new Date().toISOString()} v${app.getVersion()} ${process.platform} ${message}\n`);
+  })().catch(() => {});
+}
+let windowFailureShown = false;
+async function windowFailed() {
+  if (windowFailureShown || !mainWindow?.isVisible()) return;
+  windowFailureShown = true;
+  try {
+    const { response } = await dialog.showMessageBox({ type: 'warning', buttons: ['重新启动应用', '稍后再说'], defaultId: 0, cancelId: 1, noLink: true, message: '窗口没有正常显示', detail: '重新启动应用通常可以恢复，已连接的文件夹不受影响。如果 Bailey 正在这台电脑上运行命令，重新启动会让它停止。' });
+    if (response === 0) { app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE, args: [] } : { args: process.argv.slice(1).filter(value => value !== '--hidden' && !value.startsWith('agent-studio://')) }); quitting = true; app.quit(); }
+  } finally { windowFailureShown = false; }
+}
 async function handleLink(value) {
   if (!ready) { pendingLinks.push(value); return; }
   try {
@@ -157,7 +179,10 @@ else {
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     mainWindow.webContents.on('will-navigate', event => event.preventDefault());
     mainWindow.on('close', event => { if (!quitting) { event.preventDefault(); mainWindow.hide(); } });
-    await mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+    const loadWindow = () => mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+    windowGuard = createWindowGuard({ window: mainWindow, load: loadWindow, log: logWindow, onFailed: () => void windowFailed() });
+    // A page that fails to load is retried by the guard and must not stop the connection from starting.
+    await loadWindow().catch(() => {});
     if (!startHidden) mainWindow.show();
     const icon = nativeImage.createFromPath(path.join(__dirname, '../renderer/tray.png')).resize({ width: 22, height: 22 });
     tray = new Tray(icon); tray.on('click', showWindow); refreshTray();

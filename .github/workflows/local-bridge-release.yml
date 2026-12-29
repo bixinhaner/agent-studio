@@ -8,15 +8,20 @@ on:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: macos-latest
             artifact: mac
+            args: --mac dmg zip --arm64 --x64
           - os: windows-latest
             artifact: windows
-          - os: ubuntu-latest
+            args: --win nsis zip --x64
+          - os: ubuntu-22.04
             artifact: linux
+            args: --linux AppImage deb --x64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: packages/local-bridge-app
@@ -26,13 +31,36 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: packages/local-bridge-app/package.json
-      - run: npm install
-      - run: npm run dist
+          cache-dependency-path: packages/local-bridge-app/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm exec -- electron-builder ${{ matrix.args }} --publish never
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Install and start the real build: the window must draw, and come back after its page process dies.
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath (Resolve-Path dist/Agent-Studio-Local-Bridge-latest-Windows-x64.exe) -ArgumentList '/S'
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'agent-studio-local-bridge.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'the installer did not install the app' }
+          Get-Process agent-studio-local-bridge -ErrorAction SilentlyContinue | Stop-Process -Force
+          node tests/packaged-smoke.mjs $exe.FullName
+      - name: Smoke test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict dist/mac-arm64/*.app
+          codesign --verify --deep --strict dist/mac/*.app
+          node tests/packaged-smoke.mjs "$(ls dist/mac-arm64/*.app/Contents/MacOS/*)"
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node tests/packaged-smoke.mjs dist/linux-unpacked/agent-studio-local-bridge --no-sandbox
       - uses: actions/upload-artifact@v4
         with:
           name: local-bridge-${{ matrix.artifact }}
-          path: packages/local-bridge-app/dist/*
+          path: packages/local-bridge-app/dist/Agent-Studio-Local-Bridge-latest-*
+          if-no-files-found: error
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/')

@@ -117,5 +117,15 @@ root.addEventListener('click', async event => {
 root.addEventListener('toggle', event => { if (event.target.matches?.('details.code')) codeOpen = event.target.open; }, true);
 root.addEventListener('input', event => { if (event.target.id === 'code') enteredCode = event.target.value; });
 root.addEventListener('keydown', event => { if (event.target.id === 'code' && event.key === 'Enter') document.getElementById('pair')?.click(); });
-bridge.getState().then(value => { state = value; render(); });
-bridge.onState(value => { state = value; render(); });
+function show(value) {
+  state = value;
+  try { render(); }
+  catch (error) {
+    console.error(error);
+    root.innerHTML = '<div class="page"><div role="alert" class="notice warning"><div><strong>页面没有正常显示</strong><span>连接不受影响。请关闭窗口后重新打开；仍不行时，请在托盘图标中退出并重新打开应用。</span></div></div></div>';
+  }
+}
+// The page can be ready before the app answers, so a failed first read is retried.
+function loadState(attempt = 0) { bridge.getState().then(show, () => setTimeout(() => loadState(attempt + 1), Math.min(500 * (attempt + 1), 5000))); }
+loadState();
+bridge.onState(show);
