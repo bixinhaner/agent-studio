@@ -1,7 +1,7 @@
 import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type FormEvent
 } from "react";
-import { useAui, useAuiState, type Attachment } from "@assistant-ui/react";
+import { useAssistantRuntime, useAui, useAuiState, type Attachment } from "@assistant-ui/react";
 import { EditComposer } from "@assistant-ui/react-ui";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -398,6 +398,7 @@ export async function retryComposerAttachment(aui: ReturnType<typeof useAui>, id
 
 export function InlineAttachmentComposer(props: ComposerProps) {
   const aui = useAui();
+  const threads = useAssistantRuntime().threads;
   const { locale } = usePortalI18n();
   const text = useAuiState(state => state.composer.text);
   const attachments = useAuiState(state => state.composer.attachments) as readonly InlineAttachment[];
@@ -410,6 +411,9 @@ export function InlineAttachmentComposer(props: ComposerProps) {
   snapshot.current = makeAttachmentDraft(text, attachments);
   useEffect(() => {
     let active = true;
+    // Composer actions go to whatever thread is current, which changes before this unmounts.
+    const mountedThreadId = threads.getState().mainThreadId;
+    const isCurrent = () => active && threads.getState().mainThreadId === mountedThreadId;
     setReady(false);
     const moved = unmountedDraft;
     unmountedDraft = null;
@@ -422,7 +426,7 @@ export function InlineAttachmentComposer(props: ComposerProps) {
       previousDraftKey.current = props.draftKey;
     }
     void readAttachmentDraft(props.draftKey).then(async draft => {
-      if (!active || !draft || Date.now() - draft.updatedAt > 30 * 86400_000) return;
+      if (!isCurrent() || !draft || Date.now() - draft.updatedAt > 30 * 86400_000) return;
       const composer = aui.composer();
       // Leaving during a restore keeps the text and only some of its files; add the missing ones.
       if (composer.getState().attachments.length && composer.getState().text !== draft.text) return;
@@ -435,14 +439,14 @@ export function InlineAttachmentComposer(props: ComposerProps) {
       restoringDraftText.current = draft.text;
       composer.setText(draft.text);
       for (const item of items) {
-        if (!active) return;
+        if (!isCurrent()) return;
         if (composer.getState().attachments.some(existing => existing.id === item.id)) continue;
         if (item.attachment) await composer.addAttachment(item.attachment);
         else if (item.file) { reserveAttachmentId(item.file, item.id); void composer.addAttachment(item.file); }
       }
-    }).catch(() => setDraftError(true)).finally(() => { if (active) setReady(true); });
+    }).catch(() => setDraftError(true)).finally(() => { if (isCurrent()) setReady(true); });
     return () => { active = false; };
-  }, [aui, props.draftKey]);
+  }, [aui, props.draftKey, threads]);
   useEffect(() => {
     if (!ready || restoringDraftText.current === null) return;
     if (text === restoringDraftText.current || hasInlineComposerRequest(text)) {

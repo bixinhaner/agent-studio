@@ -12,7 +12,7 @@ import { InlineAttachmentComposer } from "./InlineAttachmentComposer";
 import { makeAttachmentDraft, readAttachmentDraft, writeAttachmentDraft } from "./inline-attachments";
 import { usePortalComposerDraftPersistence, usePortalComposerWorkflowController } from "./composer-workflow";
 import { PortalI18nProvider } from "./i18n";
-import { ActiveThreadIdentityBridge, ActiveThreadIdentityGate, isActiveThreadIdentitySettled } from "./PortalRuntimeAdapter";
+import { ActiveThreadIdentityBridge, ActiveThreadIdentityGate, isActiveThreadIdentitySettled, isRuntimeThreadOpen } from "./PortalRuntimeAdapter";
 import { DraftTaskIdsContext, TaskDraftMark, useDraftTaskIds } from "./task-drafts";
 import { switchToExistingWorkspaceTask, type ExistingTaskSwitchGate } from "./workspace-task-navigation";
 import type { ThreadIdentity } from "./portal-types";
@@ -85,10 +85,11 @@ function Shell({ gated }: { gated: boolean }) {
   });
   runtime = unstable_useRemoteThreadListRuntime({ adapter, runtimeHook: () => useLocalRuntime(model) });
   open = useCallback((task: string) => switchToExistingWorkspaceTask(gate, {
-    isActive: false,
+    isActive: isRuntimeThreadOpen(runtime, task),
     unmountThreadView: () => flushSync(() => setPending(true)),
     switchToThread: () => runtime.threads.switchToThread(task),
-    remountThreadView: () => setPending(false),
+    // At once: the displayed state has not caught up with the runtime yet, as on a busy computer.
+    remountThreadView: () => flushSync(() => setPending(false)),
     reportError: error => { throw error; }
   }), [gate]);
   const body = <Body key={identity.localId || identity.remoteId || "empty"} workflow={workflow.contextValue} />;

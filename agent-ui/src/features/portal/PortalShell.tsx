@@ -332,6 +332,7 @@ import {
   AgentRuntimeAdapterSettingsContext,
   BuildVersionRefreshActivityBridge,
   ComposerActivationGuard,
+  isRuntimeThreadOpen,
   threadMessagesOutToRepository,
   ThreadRuntimeSubscriptionBridge
 } from "./PortalRuntimeAdapter";
@@ -4290,11 +4291,7 @@ export function PortalShell(props: {
     navigationViewRef.current = "task";
     const normalizedThreadId = threadId.trim();
     return switchToExistingWorkspaceTask(threadSwitchGateRef.current, {
-      isActive: Boolean(
-        normalizedThreadId &&
-          (normalizedThreadId === activeRemoteThreadIdRef.current ||
-            normalizedThreadId === activeLocalThreadIdRef.current)
-      ),
+      isActive: isRuntimeThreadOpen(runtime, normalizedThreadId),
       unmountThreadView: () => flushSync(() => setThreadSwitchPending(true)),
       switchToThread: async () => {
         await (options.switchToThread ? options.switchToThread() : runtime.threads.switchToThread(normalizedThreadId));

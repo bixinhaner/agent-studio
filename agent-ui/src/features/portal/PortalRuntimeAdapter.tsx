@@ -1,5 +1,5 @@
-import { createContext, type FC, type PropsWithChildren, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { RuntimeAdapterProvider, type ThreadMessage, useAui } from "@assistant-ui/react";
+import { createContext, type FC, type PropsWithChildren, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { type AssistantRuntime, RuntimeAdapterProvider, type ThreadMessage, useAssistantRuntime, useAui } from "@assistant-ui/react";
 import { pendingServerThreads } from "./pending-server-threads";
 import {
   CompositeAttachmentAdapter,
@@ -133,13 +133,20 @@ export const ThreadRuntimeSubscriptionBridge: FC<{ runtime: unknown }> = ({ runt
 /**
  * The page learns which task is open one render after the runtime switches. A composer mounted
  * in between would read the previous task's draft and put it into the new task, so the task
- * view waits until both agree.
+ * view waits until both agree. The displayed state itself trails the runtime by one task, while
+ * composer actions reach the runtime's current thread at once, so that has to agree too.
  */
 export function isActiveThreadIdentitySettled(identity: ThreadIdentity, runtimeThread: ThreadIdentity): boolean {
   const remoteId = String(runtimeThread.remoteId || "");
   // A new task gets its id on the page first and in the runtime a moment later.
   if (remoteId && remoteId !== String(identity.remoteId || "")) return false;
   return identity.localId ? identity.localId === runtimeThread.localId : !identity.remoteId;
+}
+
+/** Asks the runtime, because the page's own record of the open task can still name the previous one. */
+export function isRuntimeThreadOpen(runtime: AssistantRuntime, threadId: string): boolean {
+  const current = runtime.threads.mainItem.getState();
+  return Boolean(threadId) && (current.id === threadId || current.remoteId === threadId);
 }
 
 export const ActiveThreadIdentityGate: FC<PropsWithChildren<{
@@ -149,11 +156,13 @@ export const ActiveThreadIdentityGate: FC<PropsWithChildren<{
 }>> = ({ identity, onChange, fallback, children }) => {
   const localId = useAuiState((s) => s.threadListItem.id);
   const remoteId = useAuiState((s) => s.threadListItem.remoteId);
+  const threads = useAssistantRuntime().threads;
+  const currentThreadId = useSyncExternalStore(threads.subscribe, () => threads.getState().mainThreadId);
   const settled = isActiveThreadIdentitySettled(identity, { localId, remoteId });
   useLayoutEffect(() => {
     if (!settled) onChange({ localId, remoteId });
   }, [localId, onChange, remoteId, settled]);
-  return <>{settled ? children : fallback}</>;
+  return <>{settled && currentThreadId === localId ? children : fallback}</>;
 };
 
 export const ActiveThreadIdentityBridge: FC<{ onChange: (identity: ThreadIdentity) => void }> = ({ onChange }) => {
