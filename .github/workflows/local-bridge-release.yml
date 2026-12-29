@@ -45,6 +45,39 @@ jobs:
           if (-not $exe) { throw 'the installer did not install the app' }
           Get-Process agent-studio-local-bridge -ErrorAction SilentlyContinue | Stop-Process -Force
           node tests/packaged-smoke.mjs $exe.FullName
+      # Existing users update silently from the published version: it must replace that app and keep its connection.
+      - name: Upgrade test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $new = (Resolve-Path dist/Agent-Studio-Local-Bridge-latest-Windows-x64.exe).Path
+          $programs = "$env:LOCALAPPDATA/Programs"
+          function Stop-App { Get-Process agent-studio-local-bridge -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3 }
+          Stop-App
+          $installed = Get-ChildItem $programs -Recurse -Filter 'agent-studio-local-bridge.exe' | Select-Object -First 1
+          Start-Process -Wait -FilePath (Get-ChildItem $installed.DirectoryName -Filter 'Uninstall*.exe').FullName -ArgumentList '/S'
+          Start-Sleep 8
+          $old = "$env:RUNNER_TEMP/published.exe"
+          Invoke-WebRequest https://bailey.baicells.com/downloads/local-bridge/Agent-Studio-Local-Bridge-latest-Windows-x64.exe -OutFile $old
+          Start-Process -Wait -FilePath $old -ArgumentList '/S'
+          Stop-App
+          $before = (Get-ChildItem $programs -Recurse -Filter 'agent-studio-local-bridge.exe').VersionInfo.ProductVersion
+          $profile = "$env:APPDATA/Agent Studio Local Bridge"
+          New-Item -ItemType Directory -Force $profile | Out-Null
+          '{"deviceId":"upgrade-test","deviceName":"KEEP-ME","token":"","roots":[{"id":"r1","path":"C:/work","label":"work"}],"autoStartSet":true}' | Set-Content "$profile/bridge.json"
+          Start-Process -FilePath $new -ArgumentList '--updated','/S','--force-run'
+          Start-Sleep 45
+          $apps = @(Get-ChildItem $programs -Recurse -Filter 'agent-studio-local-bridge.exe')
+          $running = @(Get-Process agent-studio-local-bridge -ErrorAction SilentlyContinue)
+          $links = @(Get-ChildItem "$env:APPDATA/Microsoft/Windows/Start Menu/Programs","$env:USERPROFILE/Desktop" -Recurse -Filter '*.lnk' | Where-Object { $_.Name -match 'Bailey|Agent Studio' } | ForEach-Object Name)
+          $config = Get-Content "$profile/bridge.json" -Raw | ConvertFrom-Json
+          "before=$before after=$($apps.VersionInfo.ProductVersion) installs=$($apps.Count) running=$($running.Count) links=$($links -join ',') device=$($config.deviceName)/$($config.deviceId) roots=$($config.roots.Count)"
+          $expected = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($apps.Count -ne 1 -or -not "$($apps[0].VersionInfo.ProductVersion)".StartsWith($expected)) { throw 'the published version was not replaced' }
+          if ($running.Count -eq 0) { throw 'the app did not start again after the update' }
+          if ($config.deviceName -ne 'KEEP-ME' -or $config.deviceId -ne 'upgrade-test' -or $config.roots.Count -ne 1) { throw 'the saved connection was lost' }
+          if ($links -match 'Agent Studio') { throw 'the old shortcut is still there' }
+          Stop-App
       - name: Smoke test (macOS)
         if: runner.os == 'macOS'
         run: |
