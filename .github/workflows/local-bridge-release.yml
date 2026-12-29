@@ -76,6 +76,7 @@ jobs:
           $links = @(Get-ChildItem "$env:APPDATA/Microsoft/Windows/Start Menu/Programs","$env:USERPROFILE/Desktop" -Recurse -Filter '*.lnk' | Where-Object { $_.Name -match 'Bailey|Agent Studio' } | ForEach-Object Name)
           $config = Get-Content "$profile/bridge.json" -Raw | ConvertFrom-Json
           "before=$before after=$($apps.VersionInfo.ProductVersion) installs=$($apps.Count) running=$($running.Count) links=$($links -join ',') device=$($config.deviceName)/$($config.deviceId) roots=$($config.roots.Count)"
+          "window='$($shown.MainWindowTitle -join ',')' marker=$(Test-Path "$profile/updates/installed-update") version=$($config.version) command=$((Get-CimInstance Win32_Process -Filter "name='agent-studio-local-bridge.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' }).CommandLine)"
           $expected = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ($apps.Count -ne 1 -or -not "$($apps[0].VersionInfo.ProductVersion)".StartsWith($expected)) { throw 'the published version was not replaced' }
           if ($shown.Count) { throw "a window opened after the silent update: $($shown.MainWindowTitle -join ', ')" }
