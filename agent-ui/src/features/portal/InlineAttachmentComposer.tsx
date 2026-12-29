@@ -349,13 +349,18 @@ function EditorBridge({ autoFocus }: Pick<ComposerProps, "autoFocus">) {
     const root = editor.getRootElement();
     if (!root) return;
     const handle = (event: Event) => {
-      const id = (event as CustomEvent<string>).detail;
+      const { id, text } = event.type === "bailey-name-attachment"
+        ? (event as CustomEvent<{ id: string; text: string }>).detail
+        : { id: (event as CustomEvent<string>).detail, text: "" };
       const skill = event.type === "bailey-remove-skill";
       editor.update(() => {
         for (const paragraph of $getRoot().getChildren()) {
           if (!("getChildren" in paragraph)) continue;
           for (const child of (paragraph as ReturnType<typeof $createParagraphNode>).getChildren()) {
-            if ((skill ? child instanceof InlineSkillNode : child instanceof InlineAttachmentNode) && (child as InlineAttachmentNode | InlineSkillNode).__id === id) child.remove();
+            if ((skill ? child instanceof InlineSkillNode : child instanceof InlineAttachmentNode) && (child as InlineAttachmentNode | InlineSkillNode).__id === id) {
+              if (text) child.replace($createTextNode(text)).selectEnd();
+              else child.remove();
+            }
           }
         }
       }, { tag: HISTORY_PUSH_TAG });
@@ -363,7 +368,8 @@ function EditorBridge({ autoFocus }: Pick<ComposerProps, "autoFocus">) {
     };
     root.addEventListener("bailey-remove-attachment", handle);
     root.addEventListener("bailey-remove-skill", handle);
-    return () => { root.removeEventListener("bailey-remove-attachment", handle); root.removeEventListener("bailey-remove-skill", handle); };
+    root.addEventListener("bailey-name-attachment", handle);
+    return () => { root.removeEventListener("bailey-name-attachment", handle); root.removeEventListener("bailey-remove-attachment", handle); root.removeEventListener("bailey-remove-skill", handle); };
   }, [editor]);
   return <PlainTextPlugin contentEditable={<ContentEditable className="portal-inline-editor" aria-label={locale === "en" ? "Message" : "消息"} aria-placeholder={placeholder}
     placeholder={<div className="portal-inline-placeholder">{placeholder}</div>}
@@ -380,6 +386,14 @@ function EditorBridge({ autoFocus }: Pick<ComposerProps, "autoFocus">) {
       for (const file of files) void aui.composer().addAttachment(file);
     }} onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
   />} placeholder={null} ErrorBoundary={LexicalErrorBoundary} />;
+}
+
+export async function retryComposerAttachment(aui: ReturnType<typeof useAui>, id: string): Promise<void> {
+  const file = aui.composer().getState().attachments.find(item => item.id === id)?.file;
+  if (!file) return;
+  await aui.composer().attachment({ id }).remove();
+  reserveAttachmentId(file, id);
+  await aui.composer().addAttachment(file);
 }
 
 export function InlineAttachmentComposer(props: ComposerProps) {
@@ -472,13 +486,7 @@ export function InlineAttachmentComposer(props: ComposerProps) {
   }, [aui, props.threadId]);
   const remove = useCallback((id: string) => wrapper.current?.querySelector("[contenteditable]")?.dispatchEvent(new CustomEvent("bailey-remove-attachment", { detail: id })), []);
   const removeSkill = useCallback((id: string) => wrapper.current?.querySelector("[contenteditable]")?.dispatchEvent(new CustomEvent("bailey-remove-skill", { detail: id })), []);
-  const retry = useCallback(async (id: string) => {
-    const file = aui.composer().getState().attachments.find(item => item.id === id)?.file;
-    if (!file) return;
-    await aui.composer().attachment({ id }).remove();
-    reserveAttachmentId(file, id);
-    await aui.composer().addAttachment(file);
-  }, [aui]);
+  const retry = useCallback((id: string) => retryComposerAttachment(aui, id), [aui]);
   const actions = useMemo(() => ({ attachments, remove, retry, preview: props.onPreview }), [attachments, props.onPreview, remove, retry]);
   return <AttachmentActions.Provider value={actions}><InlineSkillActions.Provider value={{ binding: props.skills, remove: removeSkill }}>
     <div className="portal-inline-input-wrap" ref={wrapper} data-draft-ready={ready}>

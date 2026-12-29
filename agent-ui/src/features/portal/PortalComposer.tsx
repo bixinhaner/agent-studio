@@ -16,7 +16,7 @@ import { PlusIcon, SendHorizontalIcon, SquareIcon } from "lucide-react";
 import { useAuiState } from "@assistant-ui/store";
 import { useAuth } from "../auth/AuthProvider";
 import { isInternalOrganization } from "../auth/portal-experience";
-import { LocalWorkspaceControls, useLocalWorkspaceReadiness } from "./workbench/LocalWorkspace";
+import { LocalWorkspaceContext, LocalWorkspaceControls, useLocalWorkspaceReadiness } from "./workbench/LocalWorkspace";
 import { usePortalThreadUserSendIntent } from "./PortalThread";
 import { reportSendFailure, type SendFailureAttachment } from "../../lib/send-failure-report";
 import { type AttachmentNotReady, attachmentNotReadyReason } from "./attachment-send-readiness";
@@ -34,8 +34,10 @@ import { type InlineAttachment, missingInlineAttachments } from "./inline-attach
 import { hasInlineComposerRequest } from "./inline-references";
 import { composerMessageWithFiles } from "./message-file-blocks";
 import { resolvePortalComposerKeyDownAction } from "./composer-keyboard";
-import { THREAD_ATTACHMENT_MAX_BYTES } from "./attachment-upload-messages";
-import { InlineAttachmentComposer } from "./InlineAttachmentComposer";
+import { localizedUploadFailureMessage, THREAD_ATTACHMENT_MAX_BYTES } from "./attachment-upload-messages";
+import { InlineAttachmentComposer, retryComposerAttachment } from "./InlineAttachmentComposer";
+import { UploadFolderGuide } from "./UploadFolderGuide";
+import { isEmptyFileUpload, isFolderUpload, useUploadGuide } from "./upload-folder-guide";
 import { asRecord } from "./portal-value-utils";
 import {
   buildUploadedAttachmentDownloadHref,
@@ -305,6 +307,15 @@ export const UploadAwareComposer: FC = () => {
     requestPreview(meta.relativePath, { contentUrl: href, downloadUrl: href, displayName: meta.name, mimeType: meta.mimeType });
   }, [requestPreview, workflow.threadId]);
   const sendBlockedByUpload = uploadBlockReason !== "" || missingAttachments;
+  // Phones cannot run the desktop app, so the computer folder is only offered on a computer.
+  const localWorkspace = useContext(LocalWorkspaceContext);
+  const canUseComputerFolder = !isMobileWorkbench && !!localWorkspace?.enabled && localWorkspace.showEntry;
+  const { guide: uploadGuide, keepUploading } = useUploadGuide(composerAttachments);
+  const unsupportedUpload = (composerAttachments as readonly InlineAttachment[])
+    .find((item) => item.status.type === "incomplete" && (isFolderUpload(item) || isEmptyFileUpload(item)));
+  // Set after an upload was swapped for its name, until that message is sent or the name is deleted.
+  const [folderFileName, setFolderFileName] = useState("");
+  const awaitingFolderSend = canUseComputerFolder && folderFileName !== "" && composerText.includes(folderFileName);
   const sendBlockedByLargeText = composerText.length > DIRECT_MESSAGE_TEXT_MAX_CHARS;
   const sendBlockedByRuntime = runtimeReadiness.status !== "ready";
   const sendDisabled =
@@ -344,6 +355,10 @@ export const UploadAwareComposer: FC = () => {
     const timer = window.setTimeout(() => setLargeTextNotice(""), 9000);
     return () => window.clearTimeout(timer);
   }, [largeTextNotice, sendBlockedByLargeText]);
+
+  const dispatchToEditor = (type: string, detail: unknown) => {
+    composerWrapRef.current?.querySelector("[contenteditable]")?.dispatchEvent(new CustomEvent(type, { detail }));
+  };
 
   const triggerComposerSendAnimation = useCallback(() => {
     if (composerSendingTimerRef.current !== null) {
@@ -582,12 +597,24 @@ export const UploadAwareComposer: FC = () => {
               </button>
             ) : null}
           </div>
+        ) : uploadGuide && canUseComputerFolder ? (
+          <UploadFolderGuide
+            guide={uploadGuide}
+            onUseFolder={() => {
+              const { id, name } = uploadGuide.attachment;
+              dispatchToEditor("bailey-name-attachment", { id, text: t("uploadGuide.quotedName", { name }) });
+              setFolderFileName(name);
+            }}
+            onRetry={() => void retryComposerAttachment(aui, uploadGuide.attachment.id)}
+            onRemove={() => dispatchToEditor("bailey-remove-attachment", uploadGuide.attachment.id)}
+            onKeepUploading={() => keepUploading(uploadGuide.attachment.id)}
+          />
         ) : sendBlockedByUpload ? (
           <div className="portal-upload-composer-hint" role="status">
             {uploadBlockReason === "uploading" ? (
               t("thread.uploadingHelp")
             ) : (
-              t("thread.uploadFailedHelp")
+              unsupportedUpload ? localizedUploadFailureMessage(unsupportedUpload, t) : t("thread.uploadFailedHelp")
             )}
           </div>
         ) : sendBlockedByLargeText ? (
@@ -601,6 +628,12 @@ export const UploadAwareComposer: FC = () => {
         ) : workflowNotice ? (
           <p className="portal-upload-composer-hint" role="status">
             {workflowNotice}
+          </p>
+        ) : awaitingFolderSend ? (
+          <p className="portal-upload-composer-hint" role="status">
+            {localWorkspace?.selection
+              ? t("uploadGuide.checkThenSend", { name: folderFileName, folder: localWorkspace.selection.label })
+              : t("uploadGuide.chooseThenSend")}
           </p>
         ) : backgroundRunning && !localThreadRunning ? (
           <p className="portal-upload-composer-hint" role="status">

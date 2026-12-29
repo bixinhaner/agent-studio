@@ -1,0 +1,118 @@
+.upload-folder-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--portal-text-1);
+  background: var(--portal-surface-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.upload-folder-guide-art {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--portal-text-2);
+}
+
+.upload-folder-guide-computer {
+  position: relative;
+  display: grid;
+}
+
+.upload-folder-guide-computer svg:last-child {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  margin-left: -7.5px;
+  color: var(--brand-primary, #ff4614);
+}
+
+.upload-folder-guide-art > svg:nth-child(2) {
+  animation: upload-folder-guide-arrow 900ms ease-in-out 3;
+}
+
+@keyframes upload-folder-guide-arrow {
+  50% { transform: translateX(3px); }
+}
+
+.upload-folder-guide-text {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.upload-folder-guide-text strong {
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.upload-folder-guide-text p {
+  margin: 2px 0 0;
+  color: var(--portal-text-2);
+  text-wrap: pretty;
+}
+
+.upload-folder-guide-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.upload-folder-guide-actions button {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--portal-text-2);
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.upload-folder-guide-actions button:hover:not(:disabled) {
+  background: var(--portal-surface-3);
+}
+
+.upload-folder-guide-actions button.is-primary {
+  color: var(--portal-text-1);
+  background: var(--portal-surface-3);
+  font-weight: 600;
+}
+
+.upload-folder-guide-actions button.is-primary:hover:not(:disabled) {
+  background: var(--portal-line);
+}
+
+.upload-folder-guide-actions button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.upload-folder-guide-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.upload-folder-guide-actions button:focus-visible {
+  outline: 2px solid var(--workbench-accent-strong, #2563eb);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upload-folder-guide-art > svg:nth-child(2) {
+    animation: none;
+  }
+
+  .upload-folder-guide-actions button:active:not(:disabled) {
+    transform: none;
+  }
+}

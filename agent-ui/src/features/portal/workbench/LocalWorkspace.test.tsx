@@ -17,7 +17,7 @@ describe('local task directory state', () => {
       if (url.endsWith('/connections/linux-connection')) return { status: completed ? 'completed' : 'pending', selection: completed ? folder : null } as any;
       return { binding: init?.method === 'PUT' ? folder : null } as any;
     });
-    function View() { const local = useLocalWorkspace('task', true); return <LocalWorkspaceContext.Provider value={{ ...local, showEntry: true, running: false }}><button onClick={local.begin}>连接测试</button><span data-testid="selected">{local.selection?.root_id}</span><LocalWorkspaceDialogs /></LocalWorkspaceContext.Provider>; }
+    function View() { const local = useLocalWorkspace('task', true); return <LocalWorkspaceContext.Provider value={{ ...local, showEntry: true, running: false }}><button onClick={() => local.begin()}>连接测试</button><span data-testid="selected">{local.selection?.root_id}</span><LocalWorkspaceDialogs /></LocalWorkspaceContext.Provider>; }
     render(<PortalI18nProvider defaultLocale="zh-CN" languageSwitcherEnabled={false}><View /></PortalI18nProvider>); fireEvent.click(screen.getByText('连接测试'));
     fireEvent.click(screen.getByRole('button', { name: 'Linux 命令行' }));
     await screen.findByLabelText('Linux 连接命令');

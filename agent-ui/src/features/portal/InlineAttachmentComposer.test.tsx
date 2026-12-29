@@ -53,6 +53,14 @@ const state = () => JSON.parse(screen.getByTestId("state").textContent!);
 const hydrated = () => waitFor(() => expect(document.querySelector('[data-draft-ready="true"]')).not.toBeNull());
 
 describe("inline attachment editor with the existing composer runtime", () => {
+  it("swaps an attachment for its name so the sentence can still be sent", async () => {
+    render(<Harness scope="editor-name" />); await hydrated();
+    fireEvent.click(screen.getByText("sample"));
+    await screen.findByRole("button", { name: "文档.md" });
+    act(() => { document.querySelector("[contenteditable]")!.dispatchEvent(new CustomEvent("bailey-name-attachment", { detail: { id: file.id, text: "「文档.md」" } })); });
+    await waitFor(() => expect(state().attachments).toHaveLength(0));
+    expect(state().text).toBe("根据 「文档.md」，完成任务。\n保留原有换行");
+  });
   it("removes the actual attachment and undo restores its identity and file content", async () => {
     render(<Harness scope="editor-undo" />); await hydrated();
     fireEvent.click(screen.getByText("sample"));

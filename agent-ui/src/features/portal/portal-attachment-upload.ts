@@ -295,6 +295,9 @@ export function uploadFailureFromResponse(status: number, rawText: string): Uplo
   if (status === 401 || status === 403) {
     return createUploadFailure("auth", detail || "The upload session is no longer valid.", status);
   }
+  if (status === 408) {
+    return createUploadFailure("timeout", detail || "Attachment upload timed out.", status);
+  }
   if (status >= 500) {
     return createUploadFailure("server", detail || "The upload service is temporarily unavailable.", status);
   }

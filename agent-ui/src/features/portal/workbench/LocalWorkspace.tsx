@@ -4,6 +4,7 @@ import { Check, ChevronDown, Cloud, Computer, Download, Ellipsis, Folder, Folder
 import { fetchLocalBridgeDevices, localBridgeApi, revokeLocalBridgeDevice, type LocalBridgeDevice } from '../api';
 import { usePortalI18n } from '../i18n';
 import { pendingServerThreads } from '../pending-server-threads';
+import { LocalConnectGuide } from './LocalConnectGuide';
 import './local-workspace.css';
 export type LocalSelection = { id: string; thread_id?: string; root_id: string; path: string; label: string; device_id: string; device_name: string; status: 'online' | 'offline'; update_required?: boolean };
 const DOWNLOAD_PREFIX = '/downloads/local-bridge/Agent-Studio-Local-Bridge-latest-';
@@ -32,7 +33,9 @@ export function clientInstallerUrl(platform?: string | null, arch?: MacArch): st
   if (os === 'linux') return `${DOWNLOAD_PREFIX}Linux-x86_64.AppImage`;
   return null;
 }
-function startDownload(href: string) { const link = document.createElement('a'); link.href = href; link.download = ''; document.body.appendChild(link); link.click(); link.remove(); }
+/** What the user was trying to hand over, so the guide can name it. */
+export type ConnectTarget = { name: string; folder: boolean };
+export function startDownload(href: string) { const link = document.createElement('a'); link.href = href; link.download = ''; document.body.appendChild(link); link.click(); link.remove(); }
 type Connection = { id: string; code: string; launch_url: string; expires_at: string };
 export function useLocalWorkspace(threadId: string, enabled: boolean) {
   const { t } = usePortalI18n();
@@ -46,6 +49,7 @@ export function useLocalWorkspace(threadId: string, enabled: boolean) {
   const connectionAttempt = useRef(0);
   const [error, setError] = useState('');
   const [dialog, setDialog] = useState(false);
+  const [connectTarget, setConnectTarget] = useState<ConnectTarget | null>(null);
   const [connection, setConnection] = useState<Connection | null>(null);
   const connectionRef = useRef(connection); connectionRef.current = connection;
   const threadRef = useRef(threadId); threadRef.current = threadId;
@@ -120,7 +124,7 @@ export function useLocalWorkspace(threadId: string, enabled: boolean) {
     return () => { alive = false; };
   }, [threadId, enabled, select]);
   const close = useCallback(() => { connectionAttempt.current++; setDialog(false); const c = connectionRef.current; setConnection(null); if (c) void localBridgeApi(`/api/local-bridge/connections/${c.id}`, { method: 'DELETE' }).catch(() => {}); }, []);
-  const begin = useCallback(() => { setError(''); setPairUpdateRequired(false); setDialog(true); }, []);
+  const begin = useCallback((target?: ConnectTarget | null) => { setConnectTarget(target ?? null); setError(''); setPairUpdateRequired(false); setDialog(true); }, []);
   const updateDevice = selection ? devices.find(device => device.id === selection.device_id) : undefined;
   const updateRequired = !!(updateDevice ? updateDevice.update_required : selection?.update_required);
   useEffect(() => { if (!updateRequired) setUpdateStep('idle'); }, [updateRequired]);
@@ -162,8 +166,10 @@ export function useLocalWorkspace(threadId: string, enabled: boolean) {
     void update(); const timer = window.setInterval(() => void update(), 1200);
     return () => { alive = false; window.clearInterval(timer); };
   }, [connection, dialog, refresh, select]);
-  return { bindingLoadFailed, reloadBinding: () => setLoadRevision(v => v + 1), selection, selectionRef, devices, busy: busy || removingDeviceId !== null, removingDeviceId, removeDevice, removedSelection: !!selection && removedDevices.current.has(selection.device_id), error, dialog, connection, select, refresh, begin, launch, close, enabled, offline: selection?.status === 'offline', updateRequired, updatePlatform: updateDevice?.platform ?? null, updateStep, updateClient, pairUpdateRequired };
+  return { bindingLoadFailed, reloadBinding: () => setLoadRevision(v => v + 1), selection, selectionRef, devices, busy: busy || removingDeviceId !== null, removingDeviceId, removeDevice, removedSelection: !!selection && removedDevices.current.has(selection.device_id), error, dialog, connectTarget, connection, select, refresh, begin, launch, close, enabled, offline: selection?.status === 'offline', updateRequired, updatePlatform: updateDevice?.platform ?? null, updateStep, updateClient, pairUpdateRequired };
 }
+/** Opens the folder menu from elsewhere in the composer. */
+export const OPEN_LOCAL_FOLDERS_EVENT = 'bailey-open-local-folders';
 type WorkspaceContext = ReturnType<typeof useLocalWorkspace> & { showEntry: boolean; running: boolean };
 export const LocalWorkspaceContext = createContext<WorkspaceContext | null>(null);
 export function useLocalWorkspaceReadiness(): { status: 'loading' | 'error'; notice: string; actionLabel?: string; retry(): Promise<void> } | null {
@@ -194,6 +200,11 @@ export function LocalWorkspaceControls() {
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 768px)').matches);
   useEffect(() => { const query = window.matchMedia('(max-width: 768px)'); const listener = () => setMobile(query.matches); query.addEventListener('change', listener); return () => query.removeEventListener('change', listener); }, []);
   useEffect(() => { if (!local?.showEntry) { setOpen(false); setMoreDeviceId(null); } }, [local?.showEntry]);
+  useEffect(() => {
+    const openMenu = () => setOpen(true);
+    window.addEventListener(OPEN_LOCAL_FOLDERS_EVENT, openMenu);
+    return () => window.removeEventListener(OPEN_LOCAL_FOLDERS_EVENT, openMenu);
+  }, []);
   if (!local?.enabled || !local.showEntry) return null;
   const changeOpen = (next: boolean) => { setOpen(next); if (!next) setMoreDeviceId(null); };
   const close = () => { changeOpen(false); triggerRef.current?.focus(); };
@@ -245,22 +256,25 @@ export function LocalWorkspaceDialogs() {
   if (!local?.showEntry) return null;
   return <Modal open={local.dialog} onCancel={local.close} footer={null} width={520} title={t("localWorkspace.title")} className="local-connect-modal" destroyOnClose>
     <div className="local-connect-mode" role="group" aria-label={t("localWorkspace.connectionMode")}>
-      <Button type={linux ? 'text' : 'default'} onClick={() => { setLinux(false); local.close(); local.begin(); }}><Monitor size={16} />{t("localWorkspace.desktopApp")}</Button>
+      <Button type={linux ? 'text' : 'default'} onClick={() => { setLinux(false); local.close(); local.begin(local.connectTarget); }}><Monitor size={16} />{t("localWorkspace.desktopApp")}</Button>
       <Button type={linux ? 'default' : 'text'} onClick={() => { setLinux(true); setCodeVisible(false); void local.launch(true); }} loading={linux && local.busy}><Terminal size={16} />{t("localWorkspace.linuxCli")}</Button>
     </div>
     <div className="local-connect-body">
-      <div className="local-connect-icon">{local.connection ? <LoaderCircle className="local-spinner" size={32} /> : linux ? <Terminal size={32} /> : <Monitor size={32} />}</div>
-      <h3>{linux ? t("localWorkspace.linuxTitle") : local.connection ? t("localWorkspace.waitingTitle") : t("localWorkspace.connectTitle")}</h3>
-      <p>{linux ? t("localWorkspace.linuxHelp") : local.connection ? t("localWorkspace.waitingHelp") : t("localWorkspace.connectHelp")}</p>
+      {linux ? <>
+        <div className="local-connect-icon">{local.connection ? <LoaderCircle className="local-spinner" size={32} /> : <Terminal size={32} />}</div>
+        <h3>{t("localWorkspace.linuxTitle")}</h3>
+        <p>{t("localWorkspace.linuxHelp")}</p>
+      </> : null}
       {local.error ? <Alert type="warning" message={local.error} showIcon /> : null}
       {local.pairUpdateRequired && !linux ? <Button block type="primary" size="large" icon={<Download size={16} />} onClick={() => void local.updateClient({ platform: null })}>{t('localWorkspace.downloadUpdate')}</Button> : null}
       {linux ? <>
         {command ? <><pre className="local-linux-command" tabIndex={0} aria-label={t("localWorkspace.linuxCommand")}>{command}</pre><Button block type="primary" size="large" onClick={() => void copy()}>{copied ? t("localWorkspace.copiedCommand") : t("localWorkspace.copyCommand")}</Button><small className="local-linux-help">{t("localWorkspace.commandLifetime")}<br />{t("localWorkspace.keepTerminal")}</small>{copyError ? <Alert type="info" message={copyError} /> : null}</> : null}
         <Button block type={command ? 'text' : 'primary'} loading={local.busy} onClick={() => void local.launch(true)}>{command ? t("localWorkspace.regenerate") : t("localWorkspace.generate")}</Button>
       </> : <>
-        <Button block type="primary" size="large" loading={local.busy} onClick={() => { setCodeVisible(false); void local.launch(); }}>{local.connection ? t("localWorkspace.reopenApp") : t("localWorkspace.openAndChoose")}</Button>
-        <LocalBridgeDownloads compact />
-        <button type="button" className="local-text-button" onClick={() => { setCodeVisible(true); if (!local.connection) void local.launch(true); }}>{t("localWorkspace.pairingCode")}</button>
+        <LocalConnectGuide target={local.connectTarget} waiting={!!local.connection} busy={local.busy}
+          installed={local.devices.some(device => device.platform !== 'linux-cli')}
+          onOpen={() => { setCodeVisible(false); void local.launch(); }}
+          onPairingCode={() => { setCodeVisible(true); if (!local.connection) void local.launch(true); }} />
         {codeVisible && local.connection ? <div className="local-pair-code"><strong>{local.connection.code}</strong><Button onClick={() => void navigator.clipboard.writeText(local.connection!.code)}>{t("common.copy")}</Button><small>{t("localWorkspace.pairingHelp")}</small></div> : null}
       </>}
     </div>
@@ -269,5 +283,5 @@ export function LocalWorkspaceDialogs() {
 export function LocalBridgeDownloads({ compact = false }: { compact?: boolean }) {
   const { t } = usePortalI18n();
   const [expanded, setExpanded] = useState(!compact);
-  return <div className="local-downloads">{compact ? <Button block size="large" icon={<Download size={16} />} onClick={() => setExpanded(!expanded)}>{t("localWorkspace.downloadApp")}</Button> : null}{expanded ? <div className="local-download-options">{[[t("localWorkspace.appleSilicon"), 'mac-arm64.dmg'], ['macOS · Intel', 'mac-x64.dmg'], ['Windows', 'Windows-x64.exe'], [t("localWorkspace.linuxDesktop"), 'Linux-x86_64.AppImage']].map(([label, file]) => <a key={file} href={`/downloads/local-bridge/Agent-Studio-Local-Bridge-latest-${file}`} download><Download size={15} />{label}</a>)}<small>{t("localWorkspace.version", { version: "0.3.0" })}</small></div> : null}</div>;
+  return <div className="local-downloads">{compact ? <button type="button" className="local-text-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{t("connectGuide.otherSystems")}</button> : null}{expanded ? <div className="local-download-options">{[[t("localWorkspace.appleSilicon"), 'mac-arm64.dmg'], ['macOS · Intel', 'mac-x64.dmg'], ['Windows', 'Windows-x64.exe'], [t("localWorkspace.linuxDesktop"), 'Linux-x86_64.AppImage']].map(([label, file]) => <a key={file} href={`/downloads/local-bridge/Agent-Studio-Local-Bridge-latest-${file}`} download><Download size={15} />{label}</a>)}<small>{t("localWorkspace.version", { version: "0.3.1" })}</small></div> : null}</div>;
 }

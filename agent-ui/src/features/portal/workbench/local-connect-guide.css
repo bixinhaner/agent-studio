@@ -1,0 +1,42 @@
+.connect-guide { color: var(--portal-text-1); }
+.local-connect-body .connect-guide h3 { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 6px; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; text-wrap: balance; }
+.connect-guide > p { margin: 0 0 20px; color: var(--portal-text-2); font-size: 13px; line-height: 1.6; text-wrap: pretty; }
+.connect-guide > .ant-btn { margin-bottom: 10px; }
+.connect-guide .local-text-button { margin-top: 0; color: var(--portal-text-2); }
+.connect-guide-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 20px; }
+
+.connect-steps { display: flex; justify-content: center; gap: 6px 20px; flex-wrap: wrap; margin: 0 0 20px; padding: 0; list-style: none; font-size: 13px; }
+.connect-steps button, .connect-steps span { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: var(--portal-text-2); font: inherit; }
+.connect-steps button { cursor: pointer; }
+.connect-steps button:focus-visible { outline: 2px solid var(--brand-primary, #ff4614); outline-offset: 2px; }
+.connect-steps i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--portal-surface-3); font-size: 12px; font-style: normal; }
+.connect-steps .is-current button { color: var(--portal-text-1); font-weight: 600; }
+.connect-steps .is-current i { background: var(--portal-text-1); color: var(--portal-surface-1); }
+
+.connect-art { display: flex; justify-content: center; gap: 12px; margin-bottom: 20px; padding: 20px 16px; border-radius: 14px; background: var(--portal-surface-2); font-size: 12px; }
+.connect-art figure { display: flex; flex: 1 1 0; flex-direction: column; justify-content: space-between; gap: 10px; min-width: 0; margin: 0; }
+.connect-art figcaption { color: var(--portal-text-2); line-height: 1.5; }
+.connect-art-window { width: 100%; max-width: 300px; margin: auto; padding: 10px; border: 1px solid var(--portal-line); border-radius: 10px; background: var(--portal-surface-1); box-sizing: border-box; text-align: left; }
+.connect-art-bar { margin-bottom: 6px; color: var(--portal-text-2); }
+.connect-art-prompt { padding: 6px 2px 14px; font-weight: 600; }
+.connect-art-row { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: 6px; color: var(--portal-text-2); }
+.connect-art-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-art-row.is-target { background: var(--portal-surface-3); color: var(--portal-text-1); font-weight: 600; }
+.connect-art-row.is-target > svg { flex: none; color: var(--brand-primary, #ff4614); }
+.connect-art-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.connect-art-button { position: relative; flex: none; padding: 4px 10px; border-radius: 6px; background: var(--portal-text-1); color: var(--portal-surface-1); font-weight: 500; }
+.connect-art-button.is-quiet { background: var(--portal-surface-3); color: var(--portal-text-2); }
+.connect-art-pointer { position: absolute; right: -4px; bottom: -10px; fill: var(--brand-primary, #ff4614); stroke: var(--portal-surface-1); animation: connect-art-point 1.2s ease-out 3; }
+.connect-art-pointer.is-second { animation-delay: .6s; }
+ol.connect-art { flex-wrap: wrap; margin: 0 0 20px; padding: 16px; list-style: none; counter-reset: connect-art; gap: 14px 12px; }
+.connect-art.is-steps li { display: flex; flex: 1 1 calc(50% - 6px); flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; box-sizing: border-box; counter-increment: connect-art; }
+.connect-art.is-steps li.is-wide { flex-basis: 100%; }
+.connect-art.is-steps p { margin: 0; color: var(--portal-text-2); line-height: 1.5; text-wrap: pretty; }
+.connect-art.is-steps p::before { content: counter(connect-art) ". "; }
+.connect-art-drag { display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--portal-text-2); }
+.connect-art-drag > svg:first-child { color: var(--brand-primary, #ff4614); }
+.connect-art-link { position: relative; color: var(--portal-text-1); text-decoration: underline; text-underline-offset: 3px; }
+@keyframes connect-art-point { 0% { transform: translate(18px, 16px); } 55%, 100% { transform: none; } 70% { transform: scale(.82); } }
+
+@media (max-width: 480px) { .connect-art.is-pair { flex-direction: column; } .connect-art.is-steps li { flex-basis: 100%; } }
+@media (prefers-reduced-motion: reduce) { .connect-art-pointer { animation: none; } }

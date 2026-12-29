@@ -46,9 +46,12 @@ describe("unified local workspace menu", () => {
     expect(screen.queryByRole('button', { name: en ? 'My Computer' : '我的电脑' })).toBeNull();
     expect(screen.queryByRole('button', { name: en ? 'Choose Another Folder' : '选择其他文件夹' })).toBeNull();
     fireEvent.click(choose);
+    // A computer that was never connected starts with installing, one click from choosing.
+    fireEvent.click(await screen.findByRole("button", { name: en ? "Already Installed, Next" : "已经装好了，下一步" }));
     await screen.findByRole("button", { name: en ? "Open App and Choose Folder" : "打开客户端并选择" });
+    fireEvent.click(screen.getByRole("button", { name: en ? "Nothing opened? Install the desktop app" : "点了没反应？先安装客户端" }));
     expect(screen.getByRole("button", { name: en ? "Linux CLI" : "Linux 命令行" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: en ? "Download Desktop App" : "下载桌面客户端" }));
+    fireEvent.click(screen.getByRole("button", { name: en ? "Download for another system" : "下载其他系统的版本" }));
     expect(screen.getByRole("link", { name: en ? "macOS · Apple Silicon" : "macOS · Apple 芯片" })).toBeTruthy();
     expect(screen.getByRole("link", { name: en ? "Linux Desktop" : "Linux 桌面版" })).toBeTruthy();
   });
