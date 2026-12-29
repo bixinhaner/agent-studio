@@ -168,9 +168,6 @@ export const MessageEntryAnimationContext = createContext<MessageEntryAnimationC
   enteringMessageIds: new Set<string>()
 });
 
-/** Lets the shell warn before leaving a task whose composer still holds unsent attachments. */
-export const ComposerPendingAttachmentsContext = createContext<(count: number) => void>(() => undefined);
-
 export type ProcessTracePreferences = { showRawDetail: boolean; collapseOnDone: boolean };
 export const ProcessTracePreferencesContext = createContext<ProcessTracePreferences>({ showRawDetail: false, collapseOnDone: true });
 

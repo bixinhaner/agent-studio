@@ -502,6 +502,24 @@ body.portal-workbench-mode {
   white-space: nowrap;
 }
 
+/* Text or files left in the task's composer. The open task shows them itself. */
+.task-draft-mark {
+  flex: 0 0 auto;
+  margin-left: 8px;
+  color: var(--portal-text-2);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.workspace-task-badges > .task-draft-mark {
+  margin-left: 0;
+}
+
+.workspace-rail[data-task-open="true"] .agent-thread-list-item[data-portal-active="true"] .task-draft-mark {
+  display: none;
+}
+
 /* Running / unread status sits at the row end, where ··· appears on hover. */
 .workspace-rail .workspace-task-list .thread-running-indicator-slot {
   order: 3;

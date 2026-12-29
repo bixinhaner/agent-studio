@@ -654,11 +654,15 @@ export function usePortalComposerDraftPersistence(input: {
       window.clearTimeout(persistTimerRef.current);
       persistTimerRef.current = null;
     }
-    writeDraft(textByThreadRef.current[threadId] ?? "");
+    const hydration = hydrationRef.current;
+    // Left before the saved text reached the composer: the composer is still empty, the draft is not.
+    const restoring = hydration.pending && hydration.threadId === threadId;
+    writeDraft(restoring ? hydration.expected : textByThreadRef.current[threadId] ?? "");
   }, [threadId, writeDraft]);
 
   const clear = useCallback(() => {
     if (threadId) textByThreadRef.current[threadId] = "";
+    hydrationRef.current.pending = false;
     writeDraft("");
   }, [threadId, writeDraft]);
 

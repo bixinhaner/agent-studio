@@ -424,7 +424,8 @@ export function InlineAttachmentComposer(props: ComposerProps) {
     void readAttachmentDraft(props.draftKey).then(async draft => {
       if (!active || !draft || Date.now() - draft.updatedAt > 30 * 86400_000) return;
       const composer = aui.composer();
-      if (composer.getState().attachments.length) return;
+      // Leaving during a restore keeps the text and only some of its files; add the missing ones.
+      if (composer.getState().attachments.length && composer.getState().text !== draft.text) return;
       // Existing text persistence owns newer edits; only restore the matching draft.
       if (composer.getState().text && composer.getState().text !== draft.text) return;
       // A file the text no longer references is a leftover, not part of this draft.

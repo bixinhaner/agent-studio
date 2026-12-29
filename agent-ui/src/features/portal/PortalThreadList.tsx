@@ -15,6 +15,7 @@ import { AuiProvider, Derived, useAuiState } from "@assistant-ui/store";
 import { Dropdown } from "antd";
 import { usePortalI18n } from "./i18n";
 import { normalizeThreadIdentityKeys } from "./running-thread-map";
+import { TaskDraftMark } from "./task-drafts";
 import { resolveThreadGroupHeader } from "./thread-group-labels";
 import {
   RunningThreadIdsContext,
@@ -200,6 +201,7 @@ export const AgentThreadListItem: FC<{ onSelectThread?: SelectThreadHandler; rea
             <p className="aui-thread-list-item-title">
               <ThreadListItemPrimitive.Title fallback={t("sessions.newConversation")} />
             </p>
+            <TaskDraftMark taskId={remoteId} />
           </ThreadListItemPrimitive.Trigger>
         )}
         {!readOnly ? <div className="agent-thread-item-actions">

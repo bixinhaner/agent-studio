@@ -51,7 +51,6 @@ import {
 import { userTextFromUnknownMessage } from "./thread-title";
 import { DIRECT_MESSAGE_TEXT_MAX_CHARS } from "./portal-formatting";
 import {
-  ComposerPendingAttachmentsContext,
   MobileWorkbenchContext,
   PortalRunCancelContext,
   PreviewRequestContext,
@@ -468,11 +467,6 @@ export const UploadAwareComposer: FC = () => {
     return () => window.removeEventListener(COMPOSER_ATTACHMENT_SEND_FAILED_EVENT, restoreDroppedSend);
   }, [showWorkflowNotice, t]);
 
-  const reportPendingAttachments = useContext(ComposerPendingAttachmentsContext);
-  useEffect(() => {
-    reportPendingAttachments(composerAttachments.length);
-    return () => reportPendingAttachments(0);
-  }, [composerAttachments.length, reportPendingAttachments]);
   useEffect(() => {
     if (!hasAttachments) return;
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {

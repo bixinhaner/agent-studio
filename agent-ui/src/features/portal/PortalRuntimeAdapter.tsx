@@ -1,4 +1,4 @@
-import { createContext, type FC, type PropsWithChildren, useContext, useEffect, useMemo, useRef } from "react";
+import { createContext, type FC, type PropsWithChildren, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { RuntimeAdapterProvider, type ThreadMessage, useAui } from "@assistant-ui/react";
 import { pendingServerThreads } from "./pending-server-threads";
 import {
@@ -128,6 +128,32 @@ export const ThreadRuntimeSubscriptionBridge: FC<{ runtime: unknown }> = ({ runt
   }, [runtime]);
 
   return null;
+};
+
+/**
+ * The page learns which task is open one render after the runtime switches. A composer mounted
+ * in between would read the previous task's draft and put it into the new task, so the task
+ * view waits until both agree.
+ */
+export function isActiveThreadIdentitySettled(identity: ThreadIdentity, runtimeThread: ThreadIdentity): boolean {
+  const remoteId = String(runtimeThread.remoteId || "");
+  // A new task gets its id on the page first and in the runtime a moment later.
+  if (remoteId && remoteId !== String(identity.remoteId || "")) return false;
+  return identity.localId ? identity.localId === runtimeThread.localId : !identity.remoteId;
+}
+
+export const ActiveThreadIdentityGate: FC<PropsWithChildren<{
+  identity: ThreadIdentity;
+  onChange: (identity: ThreadIdentity) => void;
+  fallback: ReactNode;
+}>> = ({ identity, onChange, fallback, children }) => {
+  const localId = useAuiState((s) => s.threadListItem.id);
+  const remoteId = useAuiState((s) => s.threadListItem.remoteId);
+  const settled = isActiveThreadIdentitySettled(identity, { localId, remoteId });
+  useLayoutEffect(() => {
+    if (!settled) onChange({ localId, remoteId });
+  }, [localId, onChange, remoteId, settled]);
+  return <>{settled ? children : fallback}</>;
 };
 
 export const ActiveThreadIdentityBridge: FC<{ onChange: (identity: ThreadIdentity) => void }> = ({ onChange }) => {

@@ -23,6 +23,7 @@ import {
 
 import { api } from "../../../lib/api";
 import { usePortalI18n } from "../i18n";
+import { TaskDraftMark } from "../task-drafts";
 import {
   completeFolderTasks,
   createPortalWorkspaceFolder,
@@ -752,6 +753,7 @@ export function WorkspaceFolderHome(props: {
                           {searchView && task.match ? <WorkspaceSearchSnippet match={task.match} query={searchQuery} /> : null}
                         </span>
                         <span className="workspace-task-badges">
+                          <TaskDraftMark taskId={task.id} />
                           {showTaskFolder && taskFolderNames.get(task.folder_id || "") ? (
                             <span className="workspace-task-folder-badge">
                               <Folder size={12} aria-hidden="true" />

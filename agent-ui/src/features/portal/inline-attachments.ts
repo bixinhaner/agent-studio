@@ -103,7 +103,27 @@ export async function readAttachmentDraft(key: string): Promise<AttachmentDraft 
     request.onerror = () => reject(request.error);
   });
 }
+export async function listAttachmentDrafts(): Promise<Array<[string, AttachmentDraft]>> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const entries: Array<[string, AttachmentDraft]> = [];
+    const request = db.transaction("drafts").objectStore("drafts").openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) { resolve(entries); return; }
+      entries.push([String(cursor.key), cursor.value]);
+      cursor.continue();
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+const draftListeners = new Set<(key: string, draft: AttachmentDraft) => void>();
+export function subscribeAttachmentDrafts(listener: (key: string, draft: AttachmentDraft) => void): () => void {
+  draftListeners.add(listener);
+  return () => { draftListeners.delete(listener); };
+}
 export async function writeAttachmentDraft(key: string, draft: AttachmentDraft): Promise<void> {
+  for (const listener of draftListeners) listener(key, draft);
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction("drafts", "readwrite");

@@ -54,6 +54,7 @@ import { localToolResultObject, upsertLocalToolParts } from "./workbench/local-t
 import { useLocalBridgeEntryVisibility } from "./local-bridge-visibility";
 import { LocalWorkspaceContext, LocalWorkspaceDialogs, useLocalWorkspace } from "./workbench/LocalWorkspace";
 import { PortalThread, PortalThreadSwitchingPlaceholder } from "./PortalThread";
+import { DraftTaskIdsContext, useDraftTaskIds } from "./task-drafts";
 import { reportClientError } from "../../lib/client-error-report";
 import { reportSendFailure } from "../../lib/send-failure-report";
 import { isRejectedAsOutdatedRequest, reloadIfOutdatedAfterRejectedSend } from "../../lib/build-version-refresh";
@@ -269,7 +270,6 @@ import {
   type AnswerFeedbackUiConfig,
   AttachmentWorkspaceFilesContext,
   type AttachmentWorkspaceFilesContextValue,
-  ComposerPendingAttachmentsContext,
   createPortalRunId,
   ExternalPortalUserContext,
   MobileWorkbenchContext,
@@ -326,6 +326,7 @@ import {
 import { MobileAwareComposer, sendFailureContextFromMessages, UploadAwareComposer } from "./PortalComposer";
 import {
   ActiveThreadIdentityBridge,
+  ActiveThreadIdentityGate,
   AgentRuntimeAdapterBridge,
   type AgentRuntimeAdapterSettings,
   AgentRuntimeAdapterSettingsContext,
@@ -728,6 +729,7 @@ export function PortalShell(props: {
     );
     return (out.steer_events ?? []).map(portalSteerEventFromOut);
   }, []);
+  const draftTaskIds = useDraftTaskIds(String(portalPreferenceUser?.id || "").trim());
   const composerWorkflowController = usePortalComposerWorkflowController({
     userId: String(portalPreferenceUser?.id || "").trim(),
     activeThreadId: String(activeThreadIdentity.remoteId || "__new_task__").trim(),
@@ -4281,20 +4283,6 @@ export function PortalShell(props: {
   }, [activeRemoteThreadId, activeThreadBackgroundRunning, liveAnswer, liveAnswerSettling]);
   const activeLiveAnswer = liveAnswer?.threadId === activeRemoteThreadId ? liveAnswer : undefined;
 
-  const pendingComposerAttachmentsRef = useRef(0);
-  const setPendingComposerAttachments = useCallback((count: number) => {
-    pendingComposerAttachmentsRef.current = count;
-  }, []);
-  // Unsent attachments stay in the task's draft, but users who never come back leave an
-  // empty task behind; ask before switching away from them.
-  const confirmLeavingPendingAttachments = useCallback((targetThreadId?: string) => {
-    const count = pendingComposerAttachmentsRef.current;
-    if (count <= 0) return true;
-    const target = String(targetThreadId || "").trim();
-    if (target && (target === activeRemoteThreadIdRef.current || target === activeLocalThreadIdRef.current)) return true;
-    return window.confirm(tRef.current("thread.leavePendingAttachments", { count: String(count) }));
-  }, []);
-
   const switchToExistingThread = useCallback((
     threadId: string,
     options: { switchToThread?: () => Promise<void> | void; errorFallback: string }
@@ -4320,14 +4308,13 @@ export function PortalShell(props: {
   }, [refreshServerRunningThreadIds, runtime]);
 
   const openWorkspaceTask = useCallback(async (task: PortalWorkspaceTask | { id: string; folder_id?: string | null }) => {
-    if (!confirmLeavingPendingAttachments(task.id)) return;
     const folderId = task.folder_id || selectedWorkspaceFolderId;
     if (task.folder_id) setSelectedWorkspaceFolderId(task.folder_id);
     setWorkspaceMainView("task");
     setSelectedWorkspaceFile(null);
     writePortalWorkspaceLocation({ folderId, threadId: task.id }, "push");
     await switchToExistingThread(task.id, { errorFallback: "Failed to open task" });
-  }, [confirmLeavingPendingAttachments, selectedWorkspaceFolderId, switchToExistingThread]);
+  }, [selectedWorkspaceFolderId, switchToExistingThread]);
 
   const attentionThreadsRef = useRef(workspaceThreads);
   attentionThreadsRef.current = workspaceThreads;
@@ -4341,7 +4328,6 @@ export function PortalShell(props: {
 
   /** Starts a task in `targetFolderId`, or in the folder that is open. */
   const startWorkspaceTask = useCallback(async (targetFolderId?: string) => {
-    if (!confirmLeavingPendingAttachments()) return false;
     navigationViewRef.current = "task";
     if (targetFolderId && targetFolderId !== selectedWorkspaceFolderIdRef.current) {
       // The first send reads the folder from this ref (see initialize).
@@ -4369,7 +4355,7 @@ export function PortalShell(props: {
       switchToNewThread: () => runtime.threads.switchToNewThread(),
       reportError: () => setWorkspaceErrorText(t("workspace.createTaskFailed"))
     }, threadSwitchGateRef.current);
-  }, [confirmLeavingPendingAttachments, runtime, syncActiveThreadIdentity, t]);
+  }, [runtime, syncActiveThreadIdentity, t]);
 
   // The tour points at the composer, which only exists in a task view.
   const prepareOnboardingTour = useCallback(async () => {
@@ -4688,6 +4674,11 @@ export function PortalShell(props: {
             {threadSwitchPending ? (
               <PortalThreadSwitchingPlaceholder label={t("thread.loadingConversation")} />
             ) : (
+            <ActiveThreadIdentityGate
+              identity={activeThreadIdentity}
+              onChange={syncActiveThreadIdentity}
+              fallback={<PortalThreadSwitchingPlaceholder label={t("thread.loadingConversation")} />}
+            >
             <PortalThread
               key={threadViewKey}
               readingPositionKey={`${portalPreferenceUser?.id || "anonymous"}:${String(
@@ -4752,6 +4743,7 @@ export function PortalShell(props: {
               // No in-place edit: it would fork the shared timeline (see EditAndResendButton).
               userMessage={{ allowEdit: false }}
             />
+            </ActiveThreadIdentityGate>
             )}
             </PortalThreadErrorBoundary>
           </PreviewRequestContext.Provider>
@@ -4799,14 +4791,13 @@ export function PortalShell(props: {
   );
 
   const selectRailThread = useCallback((threadId: string, switchToThread: () => Promise<void>) => {
-    if (!confirmLeavingPendingAttachments(threadId)) return;
     setWorkspaceMainView("task");
     setSelectedWorkspaceFile(null);
     setSessionSearchValue("");
     const thread = workspaceThreads.find((item) => item.id === threadId || item.external_id === threadId);
     setSelectedWorkspaceFolderId(thread?.folder_id || portalWorkspace?.history_folder_id || selectedWorkspaceFolderIdRef.current);
     void switchToExistingThread(threadId, { switchToThread, errorFallback: "Failed to open task" });
-  }, [confirmLeavingPendingAttachments, portalWorkspace?.history_folder_id, switchToExistingThread, workspaceThreads]);
+  }, [portalWorkspace?.history_folder_id, switchToExistingThread, workspaceThreads]);
   const renderRailFolderTasks = (folderId: string, limit: number) => {
     const tasks = (railTasksByFolder.get(folderId) || []).slice(0, limit);
     // A task that is open stays visible even when it is older than the first few.
@@ -4950,7 +4941,7 @@ export function PortalShell(props: {
   return (
     <LocalWorkspaceContext.Provider value={{ ...localWorkspace, showEntry: showLocalBridgeEntry, running: Boolean(runningThreadIds[activeRemoteThreadId]) }}>
     <AgentRuntimeAdapterSettingsContext.Provider value={runtimeAdapterSettings}>
-    <ComposerPendingAttachmentsContext.Provider value={setPendingComposerAttachments}>
+    <DraftTaskIdsContext.Provider value={draftTaskIds}>
     <AssistantRuntimeProvider runtime={runtime}>
       <PortalComposerWorkflowProvider value={composerWorkflowController.contextValue}>
       <PortalChatRecoveryContext.Provider value={portalChatRecoveryContextValue}>
@@ -5555,7 +5546,7 @@ export function PortalShell(props: {
       </PortalChatRecoveryContext.Provider>
       </PortalComposerWorkflowProvider>
     </AssistantRuntimeProvider>
-    </ComposerPendingAttachmentsContext.Provider>
+    </DraftTaskIdsContext.Provider>
     </AgentRuntimeAdapterSettingsContext.Provider>
     </LocalWorkspaceContext.Provider>
   );

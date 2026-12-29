@@ -3037,6 +3037,9 @@
 :root[data-portal-theme="dark"] .workspace-rail .workspace-task-list .aui-thread-list-item-title {
   color: var(--portal-text-1);
 }
+:root[data-portal-theme="dark"] .task-draft-mark {
+  color: var(--portal-text-2);
+}
 :root[data-portal-theme="dark"] .workspace-rail .workspace-task-list .thread-running-indicator {
   border-color: var(--portal-text-2);
   border-right-color: transparent;
