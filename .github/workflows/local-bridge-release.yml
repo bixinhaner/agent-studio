@@ -35,8 +35,6 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm exec -- electron-builder ${{ matrix.args }} --publish never
-        env:
-          GH_TOKEN: ${{ github.token }}
       # Install and start the real build: the window must draw, and come back after its page process dies.
       - name: Smoke test (Windows)
         if: runner.os == 'Windows'

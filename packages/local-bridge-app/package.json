@@ -14,6 +14,7 @@
     "appId": "cloud.indonesiacentral.agentstudio.localbridge",
     "executableName": "agent-studio-local-bridge",
     "productName": "Agent Studio Local Bridge",
+    "publish": null,
     "directories": {
       "output": "dist"
     },
