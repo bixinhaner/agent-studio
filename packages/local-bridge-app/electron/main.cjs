@@ -198,8 +198,8 @@ async function handleLink(value) {
  */
 async function updatedFromConnector(saved) {
   if (saved.version) return false;
-  const left = { darwin: 'install-update.sh', win32: 'installed-update' }[process.platform]; // the latter: build/installer.nsh
-  const trace = left ? path.join(app.getPath('userData'), 'updates', left) : process.env.APPIMAGE;
+  if (process.platform === 'win32') return process.argv.includes('--updated');
+  const trace = process.platform === 'darwin' ? path.join(app.getPath('userData'), 'updates', 'install-update.sh') : process.env.APPIMAGE;
   const stat = trace ? await fs.stat(trace).catch(() => null) : null;
   return Boolean(stat && Date.now() - stat.mtimeMs < 3 * 60000);
 }

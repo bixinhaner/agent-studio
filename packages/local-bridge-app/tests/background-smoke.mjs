@@ -21,7 +21,7 @@ const env = { ...process.env, AGENT_STUDIO_RELAY_URL: `http://127.0.0.1:${relay.
 const launch = (...args) => spawn(executable, [...extra, `--user-data-dir=${profile}`, ...args], { stdio: 'ignore', env });
 // What 0.3 leaves behind: a saved connection without a version, and the updater's trace.
 await writeFile(path.join(profile, 'bridge.json'), JSON.stringify({ relayUrl: env.AGENT_STUDIO_RELAY_URL, token: 'test', deviceId: 'd1', deviceName: 'KEEP-ME', roots: [{ id: 'r1', path: profile, label: 'work' }], autoStartSet: true }));
-if (process.platform !== 'linux') { await mkdir(path.join(profile, 'updates')); await writeFile(path.join(profile, 'updates', process.platform === 'darwin' ? 'install-update.sh' : 'installed-update'), ''); }
+if (process.platform === 'darwin') { await mkdir(path.join(profile, 'updates')); await writeFile(path.join(profile, 'updates', 'install-update.sh'), '#!/bin/sh\n'); }
 if (process.platform === 'linux') { env.APPIMAGE = path.join(profile, 'app.AppImage'); await writeFile(env.APPIMAGE, ''); }
 const windows = async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter(item => item.type === 'page');
 const portalOpen = async () => (await windows()).some(item => item.url.startsWith('https://bailey.baicells.com/'));
@@ -34,7 +34,7 @@ async function staysClosed(label, seconds) {
   console.log('ok:', label, 'no app window');
 }
 const foreground = () => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; $b=New-Object Text.StringBuilder 200; [void][W.U]::GetWindowText([W.U]::GetForegroundWindow(),$b,200); $b.ToString()`], { encoding: 'utf8' }).trim();
-const child = launch(`--remote-debugging-port=${port}`);
+const child = launch(`--remote-debugging-port=${port}`, ...(process.platform === 'win32' ? ['--updated'] : []));
 try {
   await until('connects in the background after the update', () => calls.length);
   await staysClosed('after the update', 8);
