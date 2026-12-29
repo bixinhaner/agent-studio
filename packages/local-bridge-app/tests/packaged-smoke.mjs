@@ -43,7 +43,8 @@ try {
   await evaluate('window.smokeMarker = true');
   await call('Page.crash').catch(() => {});
   await until('window recovers', () => evaluate(`!window.smokeMarker && ${drawn}`), 60);
-  await evaluate('void window.baileyDesktop.openConnectionSettings()');
+  // The page may still be busy right after reloading, so ask again instead of failing on one slow answer.
+  await until('connection page opens', () => evaluate('window.baileyDesktop.openConnectionSettings(), true'));
   target = CONNECTION_PAGE;
   await until('connection page draws', () => evaluate('document.querySelector("#app h1")?.textContent'));
   console.log(await readFile(path.join(profile, 'window.log'), 'utf8'));
