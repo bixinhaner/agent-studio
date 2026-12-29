@@ -36,6 +36,7 @@ import { composerMessageWithFiles } from "./message-file-blocks";
 import { resolvePortalComposerKeyDownAction } from "./composer-keyboard";
 import { localizedUploadFailureMessage, THREAD_ATTACHMENT_MAX_BYTES } from "./attachment-upload-messages";
 import { InlineAttachmentComposer, retryComposerAttachment } from "./InlineAttachmentComposer";
+import { DesktopFolderGuide } from "./DesktopFolderGuide";
 import { UploadFolderGuide } from "./UploadFolderGuide";
 import { isEmptyFileUpload, isFolderUpload, useUploadGuide } from "./upload-folder-guide";
 import { asRecord } from "./portal-value-utils";
@@ -639,6 +640,8 @@ export const UploadAwareComposer: FC = () => {
           <p className="portal-upload-composer-hint" role="status">
             {t("thread.backgroundRunning")}
           </p>
+        ) : localWorkspace?.desktop.needsFolder ? (
+          <DesktopFolderGuide />
         ) : null}
         <div className="portal-composer-input-row">
           <InlineAttachmentComposer

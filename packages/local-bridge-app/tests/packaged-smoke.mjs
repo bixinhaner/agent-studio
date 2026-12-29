@@ -1,5 +1,5 @@
-// Starts a packaged build with an empty profile, checks that the window draws, ends the page
-// process and checks that the window comes back. Usage: node tests/packaged-smoke.mjs <executable>
+// Starts a packaged build with an empty profile, checks that the portal draws in a large window with the
+// native actions, ends the page process, checks that it comes back, and opens the connection page. Usage: node tests/packaged-smoke.mjs <executable>
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,9 +9,12 @@ const profile = await mkdtemp(path.join(tmpdir(), 'bridge-smoke-'));
 const port = 9333;
 const child = spawn(executable, [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, ...process.argv.slice(3)], { stdio: 'inherit' });
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const PORTAL = item => item.url.startsWith('https://bailey.baicells.com/');
+const CONNECTION_PAGE = item => item.url.includes('index.html');
+let target = PORTAL;
 async function connect() {
   const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-  const page = pages.find(item => item.type === 'page' && item.url.includes('index.html'));
+  const page = pages.find(item => item.type === 'page' && target(item));
   if (!page) throw new Error('no page yet');
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error('no debugger')); });
@@ -33,10 +36,16 @@ async function until(label, check, seconds = 40) {
   throw new Error(`${label} failed: ${last?.message || 'empty window'}`);
 }
 try {
-  await until('window draws', () => evaluate('document.querySelector("#app h1")?.textContent'));
+  const drawn = 'document.querySelector("#root input, #root button") && document.body.innerText.trim().slice(0, 60)';
+  await until('portal draws', () => evaluate(drawn), 60);
+  await until('native actions are available', () => evaluate('typeof window.baileyDesktop?.connect === "function"'));
+  await until('window opens large', () => evaluate('innerWidth >= screen.availWidth * 0.9 && `${innerWidth}x${innerHeight}`'));
   await evaluate('window.smokeMarker = true');
   await call('Page.crash').catch(() => {});
-  await until('window recovers', () => evaluate('!window.smokeMarker && document.querySelector("#app h1")?.textContent'));
+  await until('window recovers', () => evaluate(`!window.smokeMarker && ${drawn}`), 60);
+  await evaluate('void window.baileyDesktop.openConnectionSettings()');
+  target = CONNECTION_PAGE;
+  await until('connection page draws', () => evaluate('document.querySelector("#app h1")?.textContent'));
   console.log(await readFile(path.join(profile, 'window.log'), 'utf8'));
 } catch (error) { console.error(error.message); console.error(await readFile(path.join(profile, 'window.log'), 'utf8').catch(() => 'no window.log')); process.exitCode = 1; }
 finally { child.kill(); await wait(1500); process.exit(); }

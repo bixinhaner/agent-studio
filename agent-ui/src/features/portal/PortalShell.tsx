@@ -507,7 +507,7 @@ export function PortalShell(props: {
   const [persistedCompletionNoticeThreadIds, setPersistedCompletionNoticeThreadIds] =
     useState<RunningThreadIdsContextValue>({});
   const [activeThreadIdentity, setActiveThreadIdentity] = useState<ThreadIdentity>({});
-  const localWorkspace = useLocalWorkspace(String(activeThreadIdentity.remoteId || ""), canUseLocalBridge);
+  const localWorkspace = useLocalWorkspace(String(activeThreadIdentity.remoteId || ""), canUseLocalBridge, showLocalBridgeEntry ? portalPreferenceUser?.id ?? "" : "");
 
   useEffect(() => {
     if (isMobile) {

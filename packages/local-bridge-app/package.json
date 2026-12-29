@@ -1,8 +1,8 @@
 {
   "name": "@agent-studio/local-bridge-app",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
-  "description": "Agent Studio Local Bridge desktop companion",
+  "description": "Bailey desktop app",
   "main": "electron/main.cjs",
   "scripts": {
     "start": "electron .",
@@ -29,7 +29,10 @@
       "category": "public.app-category.developer-tools",
       "artifactName": "Agent-Studio-Local-Bridge-latest-mac-${arch}.${ext}",
       "identity": "-",
-      "icon": "build/icon.icns"
+      "icon": "build/icon.icns",
+      "extendInfo": {
+        "CFBundleDisplayName": "Bailey"
+      }
     },
     "win": {
       "target": [
@@ -48,7 +51,12 @@
       "artifactName": "Agent-Studio-Local-Bridge-latest-Linux-${arch}.${ext}",
       "maintainer": "Agent Studio",
       "syncDesktopName": true,
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "desktop": {
+        "entry": {
+          "Name": "Bailey"
+        }
+      }
     },
     "extraResources": [
       {
@@ -66,7 +74,11 @@
           "agent-studio"
         ]
       }
-    ]
+    ],
+    "nsis": {
+      "shortcutName": "Bailey",
+      "uninstallDisplayName": "Bailey ${version}"
+    }
   },
   "devDependencies": {
     "electron": "^36.4.0",

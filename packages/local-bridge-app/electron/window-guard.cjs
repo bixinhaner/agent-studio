@@ -5,7 +5,7 @@
  */
 const HAS_CONTENT = 'Boolean(document.querySelector("#app")?.childElementCount)';
 
-function createWindowGuard({ window, load, log = () => {}, onFailed = () => {}, maxReloads = 3, periodMs = 60000, retryMs = 500, checkMs = 5000, hangMs = 10000 }) {
+function createWindowGuard({ window, load, log = () => {}, onFailed = () => {}, hasContent = HAS_CONTENT, watchLoad = true, maxReloads = 3, periodMs = 60000, retryMs = 500, checkMs = 5000, hangMs = 10000 }) {
   const page = window.webContents;
   let reloads = []; let pending = null; let hangTimer = null; let checking = false; let failed = false;
 
@@ -24,7 +24,7 @@ function createWindowGuard({ window, load, log = () => {}, onFailed = () => {}, 
   }
 
   page.on('render-process-gone', (_event, details) => { clearTimeout(hangTimer); hangTimer = null; recover(`page process gone (${details.reason}, ${details.exitCode})`); });
-  page.on('did-fail-load', (_event, code, description, _url, isMainFrame) => { if (isMainFrame && code !== -3) recover(`load failed (${code} ${description})`); });
+  if (watchLoad) page.on('did-fail-load', (_event, code, description, _url, isMainFrame) => { if (isMainFrame && code !== -3) recover(`load failed (${code} ${description})`); });
   page.on('preload-error', (_event, _path, error) => log(`preload error: ${error?.message || error}`));
   window.on('unresponsive', () => {
     if (hangTimer) return;
@@ -43,7 +43,7 @@ function createWindowGuard({ window, load, log = () => {}, onFailed = () => {}, 
     checking = true;
     let timer;
     try {
-      const drawn = await Promise.race([page.executeJavaScript(HAS_CONTENT), new Promise(resolve => { timer = setTimeout(() => resolve(null), checkMs); })]);
+      const drawn = await Promise.race([page.executeJavaScript(hasContent), new Promise(resolve => { timer = setTimeout(() => resolve(null), checkMs); })]);
       if (!drawn) recover(drawn === null ? 'page did not answer' : 'page is empty');
     } catch (error) { recover(`page check failed (${error?.message || error})`); }
     finally { clearTimeout(timer); checking = false; }

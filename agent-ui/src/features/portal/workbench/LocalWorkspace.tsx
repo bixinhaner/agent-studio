@@ -4,6 +4,7 @@ import { Check, ChevronDown, Cloud, Computer, Download, Ellipsis, Folder, Folder
 import { fetchLocalBridgeDevices, localBridgeApi, revokeLocalBridgeDevice, type LocalBridgeDevice } from '../api';
 import { usePortalI18n } from '../i18n';
 import { pendingServerThreads } from '../pending-server-threads';
+import { useDesktopApp } from './desktop-app';
 import { LocalConnectGuide } from './LocalConnectGuide';
 import './local-workspace.css';
 export type LocalSelection = { id: string; thread_id?: string; root_id: string; path: string; label: string; device_id: string; device_name: string; status: 'online' | 'offline'; update_required?: boolean };
@@ -37,7 +38,7 @@ export function clientInstallerUrl(platform?: string | null, arch?: MacArch): st
 export type ConnectTarget = { name: string; folder: boolean };
 export function startDownload(href: string) { const link = document.createElement('a'); link.href = href; link.download = ''; document.body.appendChild(link); link.click(); link.remove(); }
 type Connection = { id: string; code: string; launch_url: string; expires_at: string };
-export function useLocalWorkspace(threadId: string, enabled: boolean) {
+export function useLocalWorkspace(threadId: string, enabled: boolean, account = '') {
   const { t } = usePortalI18n();
   const translate = useRef(t); translate.current = t;
   const [selection, setSelection] = useState<LocalSelection | null>(null);
@@ -65,7 +66,7 @@ export function useLocalWorkspace(threadId: string, enabled: boolean) {
     setDevices(visible);
     setSelection(old => { if (!old) return old; const device = visible.find(item => item.id === old.device_id); return { ...old, status: device?.status || 'offline', update_required: device ? !!device.update_required : old.update_required }; });
   }, []);
-  const refresh = useCallback(async () => { applyDevices(await fetchLocalBridgeDevices()); }, [applyDevices]);
+  const refresh = useCallback(async () => { const next = await fetchLocalBridgeDevices(); applyDevices(next); return next; }, [applyDevices]);
   const removeDevice = useCallback(async (deviceId: string) => {
     if (removing.current) return;
     removing.current = true;
@@ -124,7 +125,15 @@ export function useLocalWorkspace(threadId: string, enabled: boolean) {
     return () => { alive = false; };
   }, [threadId, enabled, select]);
   const close = useCallback(() => { connectionAttempt.current++; setDialog(false); const c = connectionRef.current; setConnection(null); if (c) void localBridgeApi(`/api/local-bridge/connections/${c.id}`, { method: 'DELETE' }).catch(() => {}); }, []);
-  const begin = useCallback((target?: ConnectTarget | null) => { setConnectTarget(target ?? null); setError(''); setPairUpdateRequired(false); setDialog(true); }, []);
+  const desktop = useDesktopApp({ threadId, enabled, account, devices, selection, refresh, select });
+  const { active: inDesktopApp, noteChoice, chooseFolder: chooseDesktopFolder, deviceId: desktopDeviceId, forget: forgetDesktop } = desktop;
+  /** The user's own choice, as opposed to a restored or default one. */
+  const choose = useCallback(async (root: LocalSelection | null) => { await select(root); noteChoice(root); }, [select, noteChoice]);
+  const begin = useCallback((target?: ConnectTarget | null) => {
+    // The desktop app opens the system folder picker directly: nothing to install or pair.
+    if (inDesktopApp) { setError(''); void chooseDesktopFolder().catch(() => setError(translate.current('localWorkspace.selectFailed'))); return; }
+    setConnectTarget(target ?? null); setError(''); setPairUpdateRequired(false); setDialog(true); }, [inDesktopApp, chooseDesktopFolder]);
+  const removeConnection = useCallback(async (deviceId: string) => { await removeDevice(deviceId); if (deviceId && deviceId === desktopDeviceId) await forgetDesktop(); }, [removeDevice, desktopDeviceId, forgetDesktop]);
   const updateDevice = selection ? devices.find(device => device.id === selection.device_id) : undefined;
   const updateRequired = !!(updateDevice ? updateDevice.update_required : selection?.update_required);
   useEffect(() => { if (!updateRequired) setUpdateStep('idle'); }, [updateRequired]);
@@ -166,7 +175,7 @@ export function useLocalWorkspace(threadId: string, enabled: boolean) {
     void update(); const timer = window.setInterval(() => void update(), 1200);
     return () => { alive = false; window.clearInterval(timer); };
   }, [connection, dialog, refresh, select]);
-  return { bindingLoadFailed, reloadBinding: () => setLoadRevision(v => v + 1), selection, selectionRef, devices, busy: busy || removingDeviceId !== null, removingDeviceId, removeDevice, removedSelection: !!selection && removedDevices.current.has(selection.device_id), error, dialog, connectTarget, connection, select, refresh, begin, launch, close, enabled, offline: selection?.status === 'offline', updateRequired, updatePlatform: updateDevice?.platform ?? null, updateStep, updateClient, pairUpdateRequired };
+  return { bindingLoadFailed, reloadBinding: () => setLoadRevision(v => v + 1), selection, selectionRef, devices, busy: busy || removingDeviceId !== null, removingDeviceId, removeDevice: removeConnection, desktop, removedSelection: !!selection && removedDevices.current.has(selection.device_id), error, dialog, connectTarget, connection, select: choose, refresh, begin, launch, close, enabled, offline: selection?.status === 'offline', updateRequired, updatePlatform: updateDevice?.platform ?? null, updateStep, updateClient, pairUpdateRequired };
 }
 /** Opens the folder menu from elsewhere in the composer. */
 export const OPEN_LOCAL_FOLDERS_EVENT = 'bailey-open-local-folders';
@@ -178,6 +187,7 @@ export function useLocalWorkspaceReadiness(): { status: 'loading' | 'error'; not
   if (!local?.enabled) return null;
   if (local.bindingLoadFailed) return { status: 'error' as const, notice: t("localWorkspace.bindingFailed"), retry: async () => local.reloadBinding() };
   if (local.busy) return { status: 'loading' as const, notice: t("localWorkspace.updating"), retry: async () => {} };
+  if (local.desktop.preparing) return { status: 'loading' as const, notice: t("desktopApp.connecting"), retry: async () => {} };
   if (local.removedSelection) return { status: 'error' as const, notice: t('localWorkspace.removedSelection'), actionLabel: t('localWorkspace.addFolder'), retry: async () => local.begin() };
   if (local.updateRequired) {
     const platform = local.updatePlatform;
@@ -187,6 +197,7 @@ export function useLocalWorkspaceReadiness(): { status: 'loading' | 'error'; not
     return { status: 'error' as const, notice: t(local.updateStep === 'downloaded' ? 'localWorkspace.updateDownloading' : 'localWorkspace.updateRequired'), actionLabel: t('localWorkspace.downloadUpdate'), retry: () => local.updateClient({ platform }) };
   }
   if (local.offline && local.devices.find(device => device.id === local.selection?.device_id)?.platform === 'linux-cli') return { status: 'error' as const, notice: t("localWorkspace.linuxOffline"), actionLabel: t("localWorkspace.connectionHelp"), retry: async () => local.begin() };
+  if (local.offline && local.desktop.active && local.selection?.device_id === local.desktop.deviceId) return { status: 'error' as const, notice: t('desktopApp.offline'), actionLabel: t('desktopApp.retry'), retry: () => local.desktop.reconnect() };
   if (local.offline) return { status: 'error' as const, notice: t("localWorkspace.desktopOffline"), actionLabel: t("localWorkspace.openApp"), retry: async () => { window.location.href = 'agent-studio://connect'; } };
   return null;
 }
@@ -210,33 +221,37 @@ export function LocalWorkspaceControls() {
   const close = () => { changeOpen(false); triggerRef.current?.focus(); };
   const choose = async (value: LocalSelection | null) => { try { await local.select(value); close(); } catch {} };
   const disabled = local.running || local.busy;
-  const devices = [...local.devices].sort((a, b) => Number(b.id === local.selection?.device_id) - Number(a.id === local.selection?.device_id));
+  // In the desktop app the computer in front of the user always comes first, under a name they recognize.
+  const thisComputer = (id?: string) => local.desktop.active && !!id && id === local.desktop.deviceId;
+  const deviceName = (device: { id: string; name: string }) => thisComputer(device.id) ? t('desktopApp.thisComputer') : device.name;
+  const rank = (id: string) => (thisComputer(id) ? 2 : 0) + Number(id === local.selection?.device_id);
+  const devices = [...local.devices].sort((a, b) => rank(b.id) - rank(a.id));
   const content = <div className="local-folder-menu" onKeyDown={event => {
     if (event.key === 'Escape') { event.stopPropagation(); close(); }
   }}>
     <div className="local-folder-menu-heading"><strong>{t('localWorkspace.menuTitle')}</strong>{mobile ? <button type="button" className="local-menu-close" onClick={close} aria-label={t('common.close')}><X size={19} /></button> : null}</div>
     <button type="button" className={`local-folder-row local-cloud-row${!local.selection ? ' selected' : ''}`} disabled={disabled} aria-pressed={!local.selection} onClick={() => void choose(null)}><Cloud size={21} /><span>{t('localWorkspace.cloud')}</span>{!local.selection ? <Check size={17} /> : null}</button>
     <div className="local-folder-list">
-      {devices.map(device => <section className="local-folder-device" key={device.id} aria-label={device.name}>
+      {devices.map(device => <section className="local-folder-device" key={device.id} aria-label={deviceName(device)}>
         <div className="local-folder-device-heading">
           {device.platform === 'linux-cli' ? <Terminal size={21} /> : <Computer size={21} />}
-          <strong title={device.name}>{device.name}</strong>
+          <strong title={device.name}>{deviceName(device)}</strong>
           {device.update_required ? <span className="local-folder-device-status is-update">{t('localWorkspace.updateBadge')}</span> : <span className="local-folder-device-status"><i className={`local-status-dot ${device.status}`} />{device.status === 'online' ? t('localWorkspace.connected') : t('localWorkspace.offline')}</span>}
           <Popover trigger="click" destroyOnHidden placement={mobile ? 'topRight' : 'rightTop'} open={open && moreDeviceId === device.id} onOpenChange={next => setMoreDeviceId(next && open ? device.id : null)} overlayClassName="local-device-action-popover" content={
-            <div className="local-device-action-menu" role="menu" aria-label={t('localWorkspace.deviceActions', { name: device.name })} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setMoreDeviceId(null); deviceTriggers.current[device.id]?.focus(); } }}>
+            <div className="local-device-action-menu" role="menu" aria-label={t('localWorkspace.deviceActions', { name: deviceName(device) })} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setMoreDeviceId(null); deviceTriggers.current[device.id]?.focus(); } }}>
               <button type="button" role="menuitem" autoFocus disabled={disabled} onClick={async () => { try { await local.removeDevice(device.id); setMoreDeviceId(null); triggerRef.current?.focus(); } catch {} }}>
                 {local.removingDeviceId === device.id ? <LoaderCircle size={17} className="local-spinner" /> : <Trash2 size={17} />}<span>{t('localWorkspace.removeConnection')}</span>
               </button>
               <p>{t('localWorkspace.removeConnectionHint')}</p>
             </div>
-          }><button ref={node => { deviceTriggers.current[device.id] = node; }} type="button" className="local-device-more" aria-label={t('localWorkspace.deviceActions', { name: device.name })} aria-haspopup="menu" aria-expanded={moreDeviceId === device.id} disabled={disabled} title={local.running ? t('localWorkspace.runningHint') : undefined} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setMoreDeviceId(device.id); } }}><Ellipsis size={20} /></button></Popover>
+          }><button ref={node => { deviceTriggers.current[device.id] = node; }} type="button" className="local-device-more" aria-label={t('localWorkspace.deviceActions', { name: deviceName(device) })} aria-haspopup="menu" aria-expanded={moreDeviceId === device.id} disabled={disabled} title={local.running ? t('localWorkspace.runningHint') : undefined} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setMoreDeviceId(device.id); } }}><Ellipsis size={20} /></button></Popover>
         </div>
         {device.update_required ? <button type="button" className="local-device-update" onClick={() => void local.updateClient(device)}><Download size={17} /><span>{device.platform === 'linux-cli' ? t('localWorkspace.copyUpdateCommand') : t('localWorkspace.downloadUpdate')}</span></button> : null}
         <div className="local-folder-device-roots">{device.roots.map(root => <button type="button" className={`local-folder-row${local.selection?.root_id === root.id ? ' selected' : ''}`} key={root.id} disabled={disabled || !!device.update_required} title={root.path} aria-pressed={local.selection?.root_id === root.id} onClick={() => void choose({ id: `selection-${root.id}`, root_id: root.id, path: root.path, label: root.label || root.path.split(/[\\/]/).pop() || root.path, device_id: device.id, device_name: device.name, status: device.status })}><Folder size={21} /><span>{root.label || root.path.split(/[\\/]/).pop() || root.path}</span>{local.selection?.root_id === root.id ? <Check size={17} /> : null}</button>)}{!device.roots.length ? <p className="local-no-device-folders">{t('localWorkspace.noDeviceFolders')}</p> : null}</div>
       </section>)}
       {!devices.length ? <p className="local-no-folders">{t('localWorkspace.emptyFolders')}</p> : null}
     </div>
-    <div className="local-folder-menu-actions"><button type="button" disabled={disabled} onClick={() => { changeOpen(false); local.begin(); }}><FolderPlus size={21} /><span>{t('localWorkspace.addFolder')}</span></button></div>
+    <div className="local-folder-menu-actions"><button type="button" disabled={disabled} onClick={() => { changeOpen(false); local.begin(); }}><FolderPlus size={21} /><span>{t('localWorkspace.addFolder')}</span></button>{local.desktop.active ? <button type="button" onClick={() => { changeOpen(false); local.desktop.openSettings(); }}><Computer size={21} /><span>{t('desktopApp.settings')}</span></button> : null}</div>
     {local.running ? <p className="local-menu-hint">{t('localWorkspace.runningHint')}</p> : null}
   </div>;
   const trigger = <button ref={triggerRef} type="button" className={`local-workspace-trigger${local.selection ? ' has-selection' : ''}${local.offline ? ' is-offline' : ''}`} aria-label={t('localWorkspace.title')} aria-expanded={open} title={local.selection ? `${local.selection.device_name}\n${local.selection.path}${local.offline ? `\n${t('local.reconnectHint')}` : ''}` : t('localWorkspace.cloudHint')} onClick={() => changeOpen(!open)}>{local.selection ? <i className={`local-connection-dot${local.offline ? ' is-offline' : ' is-online'}`} role="img" aria-label={local.offline ? t('local.disconnected') : t('local.connected')} /> : null}{local.selection ? <Folder size={16} /> : <Cloud size={16} />}<span key={local.selection?.root_id ?? 'cloud'} className="local-workspace-trigger-label">{local.selection ? t('localWorkspace.localLabel', { name: local.selection.label }) : t('localWorkspace.cloud')}</span>{local.offline ? <small>{t('localWorkspace.offline')}</small> : null}<ChevronDown size={13} /></button>;
@@ -283,5 +298,5 @@ export function LocalWorkspaceDialogs() {
 export function LocalBridgeDownloads({ compact = false }: { compact?: boolean }) {
   const { t } = usePortalI18n();
   const [expanded, setExpanded] = useState(!compact);
-  return <div className="local-downloads">{compact ? <button type="button" className="local-text-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{t("connectGuide.otherSystems")}</button> : null}{expanded ? <div className="local-download-options">{[[t("localWorkspace.appleSilicon"), 'mac-arm64.dmg'], ['macOS · Intel', 'mac-x64.dmg'], ['Windows', 'Windows-x64.exe'], [t("localWorkspace.linuxDesktop"), 'Linux-x86_64.AppImage']].map(([label, file]) => <a key={file} href={`/downloads/local-bridge/Agent-Studio-Local-Bridge-latest-${file}`} download><Download size={15} />{label}</a>)}<small>{t("localWorkspace.version", { version: "0.3.1" })}</small></div> : null}</div>;
+  return <div className="local-downloads">{compact ? <button type="button" className="local-text-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{t("connectGuide.otherSystems")}</button> : null}{expanded ? <div className="local-download-options">{[[t("localWorkspace.appleSilicon"), 'mac-arm64.dmg'], ['macOS · Intel', 'mac-x64.dmg'], ['Windows', 'Windows-x64.exe'], [t("localWorkspace.linuxDesktop"), 'Linux-x86_64.AppImage']].map(([label, file]) => <a key={file} href={`/downloads/local-bridge/Agent-Studio-Local-Bridge-latest-${file}`} download><Download size={15} />{label}</a>)}<small>{t("localWorkspace.version", { version: "0.4.0" })}</small></div> : null}</div>;
 }
