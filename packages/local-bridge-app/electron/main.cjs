@@ -23,7 +23,7 @@ const RELAY_URL = process.env.AGENT_STUDIO_RELAY_URL || 'https://aiagent.indones
 const PORTAL_URL = process.env.AGENT_STUDIO_PORTAL_URL || 'https://bailey.baicells.com/';
 const ACTIVITY_LIMIT = 30;
 let brand, mainWindow, portal, portalLoaded = false, windowGuard, portalOrigin, statusWindow, tray, controller, loop, executor, updater, quitting = false, ready = false;
-let config = { relayUrl: RELAY_URL, token: '', deviceId: '', deviceName: TRIAL ? `${os.hostname()} (Beta)` : os.hostname(), account: '', autoConnect: true, roots: [], paused: false, autoStartSet: false, portalUrl: '', softwareRendering: false, startHiddenOnce: false, window: null };
+let config = { relayUrl: RELAY_URL, token: '', deviceId: '', deviceName: TRIAL ? `${os.hostname()} (Beta)` : os.hostname(), account: '', autoConnect: true, roots: [], paused: false, autoStartSet: false, portalUrl: '', softwareRendering: false, startHiddenOnce: false, window: null, version: '' };
 let status = { connected: false, error: '', pendingDeliveries: 0, deliveryError: '', running: 0 };
 let authInvalid = false, lastWorkAt = 0;
 let activity = [];
@@ -91,8 +91,7 @@ async function startPolling() {
 }
 async function stopPolling() { controller?.abort(); executor?.stopAll(); if (loop) await loop; status = { ...status, connected: false, error: '', running: 0 }; emit(); }
 async function chooseRoot(connectionId, returnUrl) {
-  showWindow();
-  const result = await dialog.showOpenDialog(mainWindow, { title: `选择要让 ${brand.current.name} 处理的文件夹`, buttonLabel: '使用此文件夹', properties: ['openDirectory', 'createDirectory'] });
+  const result = await inFront(parent => dialog.showOpenDialog(...parent, { title: `选择要让 ${brand.current.name} 处理的文件夹`, buttonLabel: '使用此文件夹', properties: ['openDirectory', 'createDirectory'] }));
   if (result.canceled || !result.filePaths[0]) { if (connectionId) await api('/api/local-bridge/agent/complete', { method: 'POST', body: JSON.stringify({ connection_id: connectionId, root_id: null }) }); return null; }
   const canonical = await fs.realpath(result.filePaths[0]);
   const { root } = await api('/api/local-bridge/agent/roots', { method: 'POST', body: JSON.stringify({ path: canonical, label: path.basename(canonical) || canonical }) });
@@ -183,12 +182,26 @@ async function handleLink(value) {
     const url = new URL(value);
     if (url.protocol !== 'agent-studio:' || url.hostname !== 'connect') return;
     // The relay URL is local configuration, never taken from an untrusted deep link.
-    const code = url.searchParams.get('code'); showWindow();
+    const code = url.searchParams.get('code');
     if (code && /^[A-Fa-f0-9]{8,10}$/.test(code)) await pair(code);
+    // "Open the app" on the website only has to bring the connection back; that needs no window.
+    else if (config.token && !authInvalid && !config.paused) void startPolling();
+    else await showStatusWindow();
   } catch (error) {
     status.error = error.message; emit();
-    if (error.message !== '连接已取消') void dialog.showMessageBox(mainWindow, { type: 'warning', buttons: ['知道了'], message: '没能连接这台电脑', detail: error.message });
+    if (error.message !== '连接已取消') void inFront(parent => dialog.showMessageBox(...parent, { type: 'warning', buttons: ['知道了'], message: '没能连接这台电脑', detail: error.message }));
   }
+}
+/**
+ * 0.3 restarts into this version after a silent update without saying so. Its users never asked for a
+ * window, so recognize that start by what the updater leaves behind. Later versions set startHiddenOnce.
+ */
+async function updatedFromConnector(saved) {
+  if (saved.version) return false;
+  if (process.platform === 'win32') return process.argv.includes('--updated');
+  const trace = process.platform === 'darwin' ? path.join(app.getPath('userData'), 'updates', 'install-update.sh') : process.env.APPIMAGE;
+  const stat = trace ? await fs.stat(trace).catch(() => null) : null;
+  return Boolean(stat && Date.now() - stat.mtimeMs < 3 * 60000);
 }
 const appName = () => brand.current.name + (TRIAL ? ' 试用版' : '');
 function applyBrand() {
@@ -206,13 +219,26 @@ async function followBrand(returnUrl) {
   if (protocol !== 'https:' || origin === portalOrigin) return;
   const next = await fetchBranding(origin).catch(() => null);
   if (!next || next.key === brand.current.key) return;
-  config.portalUrl = `${origin}/`; await saveConfig(); relaunch();
+  config.portalUrl = `${origin}/`; config.startHiddenOnce = !mainWindow.isVisible(); await saveConfig(); relaunch();
 }
 function statusLabel() {
   if (!config.token) return '未连接';
   if (authInvalid) return '连接已失效';
   if (config.paused) return '已暂停';
   return status.connected ? (status.running ? `正在处理 ${status.running} 项操作` : '已连接') : '正在连接…';
+}
+const inUse = window => Boolean(window && !window.isDestroyed() && window.isVisible() && !window.isMinimized() && window.isFocused());
+/**
+ * Shows a system dialog over whatever the user is looking at. People who work in the browser only see
+ * the dialog: the app window opens when they open the app themselves, never because of a link.
+ */
+async function inFront(show) {
+  const own = [statusWindow, mainWindow].find(inUse);
+  if (own) return show([own]);
+  if (process.platform === 'darwin') { app.focus({ steal: true }); return show([]); }
+  // Without a window of ours in front, Windows would open the dialog behind the browser.
+  const anchor = new BrowserWindow({ width: 1, height: 1, center: true, frame: false, transparent: true, resizable: false, skipTaskbar: true, alwaysOnTop: true, title: appName(), icon: brand.current.icon });
+  try { anchor.show(); anchor.focus(); return await show([anchor]); } finally { if (!anchor.isDestroyed()) anchor.destroy(); }
 }
 /** Connection details, recent activity and settings; opened from the tray, the menu or the portal. */
 async function showStatusWindow() {
@@ -246,19 +272,19 @@ function refreshTray() {
   ]));
 }
 async function confirm(message, detail, action) {
-  const parent = statusWindow && !statusWindow.isDestroyed() && statusWindow.isFocused() ? statusWindow : mainWindow;
-  const { response } = await dialog.showMessageBox(parent, { type: 'warning', buttons: [action, '取消'], defaultId: 1, cancelId: 1, message, detail, noLink: true });
+  const { response } = await inFront(parent => dialog.showMessageBox(...parent, { type: 'warning', buttons: [action, '取消'], defaultId: 1, cancelId: 1, message, detail, noLink: true }));
   return response === 0;
 }
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', (_event, argv) => { showWindow(); const link = argv.find(v => v.startsWith('agent-studio://')); if (link) void handleLink(link); });
+  app.on('second-instance', (_event, argv) => { const link = argv.find(v => v.startsWith('agent-studio://')); if (link) void handleLink(link); else showWindow(); });
   app.on('open-url', (event, url) => { event.preventDefault(); void handleLink(url); });
   app.on('activate', showWindow);
   app.on('before-quit', () => { quitting = true; controller?.abort(); executor?.stopAll(); updater?.stop(); });
   app.whenReady().then(async () => {
     try {
       const saved = JSON.parse(await fs.readFile(configPath(), 'utf8')); config = { ...config, ...saved };
+      if (await updatedFromConnector(saved)) config.startHiddenOnce = true;
       // A token that can no longer be decrypted (e.g. the OS keychain denied access) means reconnecting.
       if (saved.encryptedToken) { try { config.token = safeStorage.decryptString(Buffer.from(saved.encryptedToken, 'base64')); } catch { config.token = ''; status.error = '无法读取已保存的连接，请重新连接这台电脑。'; } }
     } catch {}
@@ -271,8 +297,8 @@ else {
     if (TRIAL) { /* agent-studio:// links stay with the released client */ } else if (process.defaultApp) app.setAsDefaultProtocolClient('agent-studio', process.execPath, [path.resolve(process.argv[1])]); else app.setAsDefaultProtocolClient('agent-studio');
     const portalUrl = config.portalUrl || PORTAL_URL;
     brand = createBrand({ origin: new URL(portalUrl).origin, dir: app.getPath('userData'), bundledIcon: path.join(__dirname, '../renderer/app-icon.png'), onChange: applyBrand });
-    const startHidden = process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAsHidden || config.startHiddenOnce;
-    config.startHiddenOnce = false;
+    const startHidden = process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAsHidden || config.startHiddenOnce || pendingLinks.length > 0 || process.argv.some(value => value.startsWith('agent-studio://'));
+    config.startHiddenOnce = false; config.version = app.getVersion();
     portal = createPortalWindow({ size: config.window, portalUrl, uiDir: UI_DIR, icon: brand.current.icon, title: appName(), log: logWindow, onFailed: () => void windowFailed() });
     mainWindow = portal.window; windowGuard = portal.guard; portalOrigin = portal.portalOrigin;
     mainWindow.on('close', event => { if (!quitting) { event.preventDefault(); mainWindow.hide(); } });

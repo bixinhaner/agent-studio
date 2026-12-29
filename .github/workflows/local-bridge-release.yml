@@ -45,6 +45,8 @@ jobs:
           if (-not $exe) { throw 'the installer did not install the app' }
           Get-Process agent-studio-local-bridge -ErrorAction SilentlyContinue | Stop-Process -Force
           node tests/packaged-smoke.mjs $exe.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tests/background-smoke.mjs $exe.FullName
       # Existing users update silently from the published version: it must replace that app and keep its connection.
       - name: Upgrade test (Windows)
         if: runner.os == 'Windows'
@@ -67,6 +69,8 @@ jobs:
           '{"deviceId":"upgrade-test","deviceName":"KEEP-ME","token":"","roots":[{"id":"r1","path":"C:/work","label":"work"}],"autoStartSet":true}' | Set-Content "$profile/bridge.json"
           Start-Process -FilePath $new -ArgumentList '--updated','/S','--force-run'
           Start-Sleep 45
+          # The update must not put a window in front of people who only use the connection.
+          $shown = @(Get-Process agent-studio-local-bridge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })
           $apps = @(Get-ChildItem $programs -Recurse -Filter 'agent-studio-local-bridge.exe')
           $running = @(Get-Process agent-studio-local-bridge -ErrorAction SilentlyContinue)
           $links = @(Get-ChildItem "$env:APPDATA/Microsoft/Windows/Start Menu/Programs","$env:USERPROFILE/Desktop" -Recurse -Filter '*.lnk' | Where-Object { $_.Name -match 'Bailey|Agent Studio' } | ForEach-Object Name)
@@ -74,6 +78,7 @@ jobs:
           "before=$before after=$($apps.VersionInfo.ProductVersion) installs=$($apps.Count) running=$($running.Count) links=$($links -join ',') device=$($config.deviceName)/$($config.deviceId) roots=$($config.roots.Count)"
           $expected = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ($apps.Count -ne 1 -or -not "$($apps[0].VersionInfo.ProductVersion)".StartsWith($expected)) { throw 'the published version was not replaced' }
+          if ($shown.Count) { throw "a window opened after the silent update: $($shown.MainWindowTitle -join ', ')" }
           if ($running.Count -eq 0) { throw 'the app did not start again after the update' }
           if ($config.deviceName -ne 'KEEP-ME' -or $config.deviceId -ne 'upgrade-test' -or $config.roots.Count -ne 1) { throw 'the saved connection was lost' }
           if ($links -match 'Agent Studio') { throw 'the old shortcut is still there' }
@@ -84,9 +89,12 @@ jobs:
           codesign --verify --deep --strict dist/mac-arm64/*.app
           codesign --verify --deep --strict dist/mac/*.app
           node tests/packaged-smoke.mjs "$(ls dist/mac-arm64/*.app/Contents/MacOS/*)"
+          node tests/background-smoke.mjs "$(ls dist/mac-arm64/*.app/Contents/MacOS/*)"
       - name: Smoke test (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run -a node tests/packaged-smoke.mjs dist/linux-unpacked/agent-studio-local-bridge --no-sandbox
+        run: |
+          xvfb-run -a node tests/packaged-smoke.mjs dist/linux-unpacked/agent-studio-local-bridge --no-sandbox
+          xvfb-run -a node tests/background-smoke.mjs dist/linux-unpacked/agent-studio-local-bridge --no-sandbox
       - uses: actions/upload-artifact@v4
         with:
           name: local-bridge-${{ matrix.artifact }}
