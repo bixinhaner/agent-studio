@@ -10,11 +10,10 @@ describe("GET /conversations with the summary index", () => {
   it("still returns the list when refreshing summaries fails", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const db = {
-      $executeRawUnsafe: vi.fn(async () => {
-        throw Object.assign(new Error("invalid input syntax for type json"), { code: "P2010" });
-      }),
+      $executeRawUnsafe: vi.fn(async () => 0),
       $queryRawUnsafe: vi.fn(async (sql: string) =>
-        sql.includes("COUNT(*)") ? [{ totalThreads: 1, uniqueUsers: 1 }] : [{ summary: { id: "t1", title: "任务" } }]
+        sql.includes(`"dirtySeq"`) ? Promise.reject(new Error("database busy"))
+          : sql.includes("COUNT(*)") ? [{ totalThreads: 1, uniqueUsers: 1 }] : [{ summary: { id: "t1", title: "任务" } }]
       )
     };
     const app = express().use(createConversationAuditRouter({ db: db as never, summaryIndex: true }));

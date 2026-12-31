@@ -154,6 +154,52 @@ describe("ConversationSummaryIndex.refresh", () => {
   });
 });
 
+describe("ConversationSummaryIndex.refreshRecent", () => {
+  function setup(total: number) {
+    const stale = new Set(Array.from({ length: total }, (_, n) => `t${String(n).padStart(4, "0")}`));
+    let holdBackground: Promise<void> = Promise.resolve();
+    const db: SummaryIndexRawDb = {
+      $queryRawUnsafe: vi.fn(async (sql: string, afterId: unknown) => {
+        const recent = sql.includes(`"updated_at" DESC`);
+        if (!recent) await holdBackground;
+        const ids = [...stale].sort().filter((id) => recent || id > String(afterId));
+        // The highest number is the most recently updated thread.
+        return (recent ? ids.reverse() : ids).slice(0, recent ? 40 : 100).map((threadId) => ({ threadId, dirtySeq: 1 }));
+      }) as SummaryIndexRawDb["$queryRawUnsafe"],
+      $executeRawUnsafe: vi.fn(async (_sql: string, ...values: unknown[]) => {
+        if (values.length === 0) return 0;
+        const rows = JSON.parse(String(values[0])) as Array<{ thread_id: string }>;
+        rows.forEach((row) => stale.delete(row.thread_id));
+        return rows.length;
+      })
+    };
+    const buildSummaries = async (list: string[]) => list.map((id) => ({ threadId: id, summary: { id }, fields: fields(id) }));
+    const index = new ConversationSummaryIndex({ db: () => db, buildSummaries });
+    return { index, db, stale, hold: (gate: Promise<void>) => { holdBackground = gate; } };
+  }
+
+  it("waits only for the newest rows and finishes the backlog in the background", async () => {
+    const { index, stale, hold } = setup(350);
+    let release: () => void = () => undefined;
+    hold(new Promise((resolve) => { release = resolve; }));
+
+    expect(await index.refreshRecent()).toBe(40);
+    expect(stale.size).toBe(310);
+    expect(stale.has("t0349")).toBe(false);
+    expect(stale.has("t0000")).toBe(true);
+
+    release();
+    await vi.waitFor(() => expect(stale.size).toBe(0));
+  });
+
+  it("does not start a full pass when the newest batch covers everything", async () => {
+    const { index, db, stale } = setup(3);
+    expect(await index.refreshRecent()).toBe(3);
+    expect(stale.size).toBe(0);
+    expect(db.$queryRawUnsafe).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("ConversationSummaryIndex.query", () => {
   it("returns aggregate counts, clamps the page and orders by the requested column", async () => {
     const calls: string[] = [];

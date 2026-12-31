@@ -2491,7 +2491,7 @@ export function createConversationAuditRouter(options: {
       if (options.summaryIndex && rawSqlDb()) {
         startSummaryIndexBackgroundRefresh();
         try {
-          await summaryIndex.refresh();
+          await summaryIndex.refreshRecent();
         } catch (error) {
           // Slightly outdated summaries are better than no list.
           console.warn("[conversation-audit] summary index refresh failed", error);

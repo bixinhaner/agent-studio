@@ -45,6 +45,8 @@ export type ConversationIndexAggregate = {
 
 const VISIBLE_THREAD = `t."workspace_trash_batch_id" IS NULL AND t."security_domain_id" IS NULL`;
 const REFRESH_BATCH_SIZE = 100;
+/** Rows a list request waits for: a little more than one page of the newest conversations. */
+const RECENT_BATCH_SIZE = 40;
 
 type StaleRow = { threadId: string; dirtySeq: string | number | bigint };
 
@@ -104,6 +106,28 @@ export class ConversationSummaryIndex<TSummary> {
     return this.refreshing;
   }
 
+  /**
+   * Recomputes the most recently updated stale rows, enough for the first list pages, and leaves
+   * a larger backlog (e.g. after renaming an agent mode marks every thread) to the background.
+   */
+  async refreshRecent(): Promise<number> {
+    const db = this.deps.db();
+    const stale = await db.$queryRawUnsafe<StaleRow[]>(
+      `SELECT s."thread_id" AS "threadId", s."dirty_seq" AS "dirtySeq"
+       FROM "thread_audit_summaries" s JOIN "threads" t ON t."id" = s."thread_id"
+       WHERE s."dirty_seq" > s."clean_seq" AND ${VISIBLE_THREAD}
+       ORDER BY t."updated_at" DESC, s."thread_id" LIMIT ${RECENT_BATCH_SIZE}`
+    );
+    if (stale.length === 0) return 0;
+    const rebuilt = await this.rebuild(db, stale);
+    if (stale.length === RECENT_BATCH_SIZE) {
+      this.refresh().catch((error) => {
+        console.warn("[conversation-audit] summary index refresh failed", error);
+      });
+    }
+    return rebuilt;
+  }
+
   private async runRefresh(): Promise<number> {
     const db = this.deps.db();
     // Safety net for threads created before the triggers existed.
@@ -126,28 +150,31 @@ export class ConversationSummaryIndex<TSummary> {
       );
       if (stale.length === 0) break;
       afterId = stale[stale.length - 1].threadId;
-      const seqByThread = new Map(stale.map((row) => [row.threadId, String(row.dirtySeq)]));
-      const built = await this.deps.buildSummaries(stale.map((row) => row.threadId));
-      if (built.length > 0) {
-        const payload = built.map((item) => ({
-          thread_id: item.threadId,
-          seq: seqByThread.get(item.threadId) ?? "0",
-          status: item.fields.status,
-          audience: item.fields.audience,
-          has_channel: item.fields.hasChannel,
-          channel_type: item.fields.channelType,
-          user_id: item.fields.userId,
-          feedback_total: item.fields.feedbackTotal,
-          feedback_positive: item.fields.feedbackPositive,
-          feedback_negative: item.fields.feedbackNegative,
-          search_text: item.fields.searchText,
-          summary: item.summary
-        }));
-        rebuilt += await this.saveRows(db, payload);
-      }
+      rebuilt += await this.rebuild(db, stale);
       if (stale.length < REFRESH_BATCH_SIZE) break;
     }
     return rebuilt;
+  }
+
+  private async rebuild(db: SummaryIndexRawDb, stale: StaleRow[]): Promise<number> {
+    const seqByThread = new Map(stale.map((row) => [row.threadId, String(row.dirtySeq)]));
+    const built = await this.deps.buildSummaries(stale.map((row) => row.threadId));
+    if (built.length === 0) return 0;
+    const payload = built.map((item) => ({
+      thread_id: item.threadId,
+      seq: seqByThread.get(item.threadId) ?? "0",
+      status: item.fields.status,
+      audience: item.fields.audience,
+      has_channel: item.fields.hasChannel,
+      channel_type: item.fields.channelType,
+      user_id: item.fields.userId,
+      feedback_total: item.fields.feedbackTotal,
+      feedback_positive: item.fields.feedbackPositive,
+      feedback_negative: item.fields.feedbackNegative,
+      search_text: item.fields.searchText,
+      summary: item.summary
+    }));
+    return this.saveRows(db, payload);
   }
 
   /** Writes one batch. A row Postgres rejects is skipped (and stays stale) so it cannot block the others. */

@@ -93,7 +93,11 @@ export type ConnectorAppDb = IntegrationInstanceRepositoryDb & {
   skillPackage: Upsertable;
   skillPackageItem: Upsertable;
   skillPackageRuntimeBinding: Upsertable;
-  agentMode: Upsertable;
+  agentMode: {
+    findUnique(args: { where: { id: string } }): Promise<{ name?: unknown; slug?: unknown } | null>;
+    create(args: { data: Record<string, unknown> }): Promise<unknown>;
+    update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<unknown>;
+  };
   agentModeSkillPackage: Upsertable;
   agentModeInstructionSource: Upsertable;
   role: { findMany(args: { where: { slug: { in: string[] }; organizationId: null } }): Promise<Array<{ id: string }>> };
@@ -151,7 +155,16 @@ export async function registerConnectorApp(
   };
   await db.skillPackageRuntimeBinding.upsert({ where: { id: ids.binding }, create: { id: ids.binding, ...bindingData }, update: bindingData });
   const modeData = { name: app.mode.name, slug: app.slug, description: app.mode.description, status: "active", visibleToUsers: false, runProfileId: app.mode.runProfileId };
-  await db.agentMode.upsert({ where: { id: ids.mode }, create: { id: ids.mode, ...modeData }, update: modeData });
+  // Writing name or slug, even unchanged, makes a trigger recompute every conversation summary
+  // (thread_audit_agent_modes; an upsert always fires it). This runs on every deploy, so avoid it.
+  const currentMode = await db.agentMode.findUnique({ where: { id: ids.mode } });
+  if (!currentMode) {
+    await db.agentMode.create({ data: { id: ids.mode, ...modeData } });
+  } else {
+    const { name, slug, ...modeDetails } = modeData;
+    const renamed = currentMode.name !== name || currentMode.slug !== slug;
+    await db.agentMode.update({ where: { id: ids.mode }, data: renamed ? modeData : modeDetails });
+  }
   const modeSkillData = { agentModeId: ids.mode, skillPackageId: ids.skillPackage };
   await db.agentModeSkillPackage.upsert({ where: { id: ids.modeSkill }, create: { id: ids.modeSkill, ...modeSkillData }, update: modeSkillData });
   const instructionData = {
