@@ -2037,6 +2037,7 @@ function ConversationWorkspace() {
   
   const [listLoading, setListLoading] = useState(true);
   const [listData, setListData] = useState<AdminConversationListResponse | null>(null);
+  const [listError, setListError] = useState("");
   
   const [selectedId, setSelectedId] = useState(initialHashState.conversationId);
   const [detailData, setDetailData] = useState<AdminConversationDetailResponse | null>(null);
@@ -2064,6 +2065,7 @@ function ConversationWorkspace() {
   useEffect(() => {
     let active = true;
     setListLoading(true);
+    setListError("");
     fetchAdminConversationAuditList({
       query: deferredQuery || undefined,
       source: sourceFilter,
@@ -2074,6 +2076,11 @@ function ConversationWorkspace() {
       pageSize: 20
     })
       .then(res => active && setListData(res))
+      .catch((error) => {
+        if (!active) return;
+        setListData(null);
+        setListError(error instanceof Error && error.message ? error.message : "请稍后重试");
+      })
       .finally(() => active && setListLoading(false));
     return () => { active = false; };
   }, [deferredQuery, sourceFilter, statusFilter, feedbackFilter, sort, page, listRefreshToken]);
@@ -2166,6 +2173,16 @@ function ConversationWorkspace() {
         
         <div className="admin-master-list">
           {listLoading ? <Spin style={{ margin: 'auto', padding: 24 }} /> : 
+           listError ? (
+             <Alert
+               type="error"
+               showIcon
+               message="会话列表加载失败"
+               description={listError.slice(0, 200)}
+               action={<Button size="small" onClick={() => setListRefreshToken((value) => value + 1)}>重试</Button>}
+               style={{ margin: 16 }}
+             />
+           ) :
            listData?.conversations.length === 0 ? <Empty style={{ margin: 'auto' }} /> :
            listData?.conversations.map((conv) => {
              const enabledSkillNames = conv.enabledSkillNames ?? [];

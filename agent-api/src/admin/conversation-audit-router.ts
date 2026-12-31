@@ -968,7 +968,8 @@ function summarizeText(value: string | null | undefined, limit = 180): string | 
   const normalized = trimOrUndefined(value);
   if (!normalized) return null;
   if (normalized.length <= limit) return normalized;
-  return `${normalized.slice(0, Math.max(0, limit - 1)).trimEnd()}…`;
+  // Drop half of a surrogate pair (emoji) left by the cut.
+  return `${normalized.slice(0, Math.max(0, limit - 1)).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…`;
 }
 
 function parsePositiveInteger(value: unknown, fallback: number, min: number, max: number): number {
@@ -2488,8 +2489,13 @@ export function createConversationAuditRouter(options: {
       const pageSize = parsePositiveInteger(req.query.page_size, 24, 1, 100);
 
       if (options.summaryIndex && rawSqlDb()) {
-        await summaryIndex.refresh();
         startSummaryIndexBackgroundRefresh();
+        try {
+          await summaryIndex.refresh();
+        } catch (error) {
+          // Slightly outdated summaries are better than no list.
+          console.warn("[conversation-audit] summary index refresh failed", error);
+        }
         const result = await summaryIndex.query({ status, feedback, source, query, sort, page: requestedPage, pageSize });
         res.json({
           filters: {

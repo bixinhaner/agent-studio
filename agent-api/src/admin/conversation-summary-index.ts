@@ -76,6 +76,15 @@ export function buildIndexWhere(input: ConversationIndexQuery): { sql: string; v
   return { sql: clauses.join(" AND "), values };
 }
 
+/** Postgres text/jsonb reject NUL and unpaired surrogates (e.g. an emoji cut in half by truncation). */
+export function serializeForPostgres(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    typeof item === "string"
+      ? item.replace(/\u0000/g, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD")
+      : item
+  );
+}
+
 export class ConversationSummaryIndex<TSummary> {
   private refreshing: Promise<number> | null = null;
 
@@ -134,42 +143,57 @@ export class ConversationSummaryIndex<TSummary> {
           search_text: item.fields.searchText,
           summary: item.summary
         }));
-        // SKIP LOCKED: never wait on rows a chat transaction is writing (avoids deadlocks
-        // with message writes); those rows stay stale and are picked up next time.
-        // clean_seq is set to the dirty_seq we read, so writes that happened meanwhile keep the row stale.
-        rebuilt += await db.$executeRawUnsafe(
-          `WITH x AS (
-             SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(
-               thread_id text, seq bigint, status text, audience text, has_channel boolean, channel_type text,
-               user_id text, feedback_total int, feedback_positive int, feedback_negative int, search_text text, summary jsonb
-             )
-           ), locked AS (
-             SELECT s."thread_id" FROM "thread_audit_summaries" s
-             WHERE s."thread_id" IN (SELECT thread_id FROM x)
-             FOR UPDATE SKIP LOCKED
-           )
-           UPDATE "thread_audit_summaries" s SET
-             "clean_seq" = x.seq,
-             "status" = x.status,
-             "audience" = x.audience,
-             "has_channel" = x.has_channel,
-             "channel_type" = x.channel_type,
-             "user_id" = x.user_id,
-             "feedback_total" = x.feedback_total,
-             "feedback_positive" = x.feedback_positive,
-             "feedback_negative" = x.feedback_negative,
-             "search_text" = x.search_text,
-             "summary" = x.summary,
-             "refreshed_at" = NOW()
-           FROM x JOIN locked ON locked."thread_id" = x.thread_id
-           WHERE s."thread_id" = x.thread_id`,
-          // Postgres text/jsonb reject NUL characters.
-          JSON.stringify(payload).replace(/(?<!\\)\\u0000/g, "")
-        );
+        rebuilt += await this.saveRows(db, payload);
       }
       if (stale.length < REFRESH_BATCH_SIZE) break;
     }
     return rebuilt;
+  }
+
+  /** Writes one batch. A row Postgres rejects is skipped (and stays stale) so it cannot block the others. */
+  private async saveRows(db: SummaryIndexRawDb, rows: Array<{ thread_id: string }>): Promise<number> {
+    try {
+      // SKIP LOCKED: never wait on rows a chat transaction is writing (avoids deadlocks
+      // with message writes); those rows stay stale and are picked up next time.
+      // clean_seq is set to the dirty_seq we read, so writes that happened meanwhile keep the row stale.
+      return await db.$executeRawUnsafe(
+        `WITH x AS (
+           SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(
+             thread_id text, seq bigint, status text, audience text, has_channel boolean, channel_type text,
+             user_id text, feedback_total int, feedback_positive int, feedback_negative int, search_text text, summary jsonb
+           )
+         ), locked AS (
+           SELECT s."thread_id" FROM "thread_audit_summaries" s
+           WHERE s."thread_id" IN (SELECT thread_id FROM x)
+           FOR UPDATE SKIP LOCKED
+         )
+         UPDATE "thread_audit_summaries" s SET
+           "clean_seq" = x.seq,
+           "status" = x.status,
+           "audience" = x.audience,
+           "has_channel" = x.has_channel,
+           "channel_type" = x.channel_type,
+           "user_id" = x.user_id,
+           "feedback_total" = x.feedback_total,
+           "feedback_positive" = x.feedback_positive,
+           "feedback_negative" = x.feedback_negative,
+           "search_text" = x.search_text,
+           "summary" = x.summary,
+           "refreshed_at" = NOW()
+         FROM x JOIN locked ON locked."thread_id" = x.thread_id
+         WHERE s."thread_id" = x.thread_id`,
+        serializeForPostgres(rows)
+      );
+    } catch (error) {
+      // Only a rejected statement is worth splitting; connection problems affect every row.
+      if ((error as { code?: unknown } | null)?.code !== "P2010") throw error;
+      if (rows.length === 1) {
+        console.warn("[conversation-audit] skipped a conversation summary Postgres rejected", rows[0].thread_id, error);
+        return 0;
+      }
+      const middle = Math.ceil(rows.length / 2);
+      return (await this.saveRows(db, rows.slice(0, middle))) + (await this.saveRows(db, rows.slice(middle)));
+    }
   }
 
   async query(input: ConversationIndexQuery): Promise<{

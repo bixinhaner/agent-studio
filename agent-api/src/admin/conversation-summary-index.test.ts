@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { buildIndexWhere, ConversationSummaryIndex, type ConversationIndexQuery, type SummaryIndexRawDb } from "./conversation-summary-index.js";
+import { buildIndexWhere, ConversationSummaryIndex, serializeForPostgres, type ConversationIndexQuery, type SummaryIndexRawDb } from "./conversation-summary-index.js";
 
 const baseQuery: ConversationIndexQuery = {
   status: "all",
@@ -53,6 +53,15 @@ function fields(threadId: string) {
   };
 }
 
+describe("serializeForPostgres", () => {
+  it("replaces halves of an emoji and drops NUL, keeping whole emoji and literal escapes", () => {
+    const input = { cut: "好的\uD83D…", low: "\uDE00x", whole: "😀👍🏽", nul: "a\u0000b", literal: "\\u0000 \\ud83d", list: ["\uD83D"] };
+    const text = serializeForPostgres(input);
+    expect(text).not.toMatch(/(?<!\\)\\ud[89a-f]/i);
+    expect(JSON.parse(text)).toEqual({ cut: "好的\uFFFD…", low: "\uFFFDx", whole: "😀👍🏽", nul: "ab", literal: "\\u0000 \\ud83d", list: ["\uFFFD"] });
+  });
+});
+
 describe("ConversationSummaryIndex.refresh", () => {
   it("rebuilds stale rows and records the dirty_seq that was read as clean_seq", async () => {
     const executed: Array<{ sql: string; values: unknown[] }> = [];
@@ -80,6 +89,47 @@ describe("ConversationSummaryIndex.refresh", () => {
     const payload = JSON.parse(String(update?.values[0])) as Array<Record<string, unknown>>;
     expect(payload).toHaveLength(1);
     expect(payload[0]).toMatchObject({ thread_id: "t1", seq: "7", user_id: "user-t1", search_text: "title t1" });
+  });
+
+  it("skips only the row Postgres rejects", async () => {
+    const saved: string[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const ids = ["a", "b", "bad", "c", "d"];
+    const db: SummaryIndexRawDb = {
+      $queryRawUnsafe: vi.fn(async (_sql: string, afterId: unknown) =>
+        afterId === "" ? ids.map((threadId) => ({ threadId, dirtySeq: 1 })) : []
+      ) as SummaryIndexRawDb["$queryRawUnsafe"],
+      $executeRawUnsafe: vi.fn(async (_sql: string, ...values: unknown[]) => {
+        if (values.length === 0) return 0;
+        const rows = (JSON.parse(String(values[0])) as Array<{ thread_id: string }>).map((row) => row.thread_id);
+        if (rows.includes("bad")) throw Object.assign(new Error("invalid input syntax for type json"), { code: "P2010" });
+        saved.push(...rows);
+        return rows.length;
+      })
+    };
+    const buildSummaries = async (list: string[]) => list.map((id) => ({ threadId: id, summary: { id }, fields: fields(id) }));
+    const index = new ConversationSummaryIndex({ db: () => db, buildSummaries });
+
+    expect(await index.refresh()).toBe(4);
+    expect(saved.sort()).toEqual(["a", "b", "c", "d"]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]).toContain("bad");
+    warn.mockRestore();
+  });
+
+  it("does not split the batch when the database is unreachable", async () => {
+    const db: SummaryIndexRawDb = {
+      $queryRawUnsafe: vi.fn(async () => [{ threadId: "a", dirtySeq: 1 }, { threadId: "b", dirtySeq: 1 }]) as SummaryIndexRawDb["$queryRawUnsafe"],
+      $executeRawUnsafe: vi.fn(async (_sql: string, ...values: unknown[]) => {
+        if (values.length === 0) return 0;
+        throw Object.assign(new Error("connection refused"), { code: "P1001" });
+      })
+    };
+    const buildSummaries = async (list: string[]) => list.map((id) => ({ threadId: id, summary: { id }, fields: fields(id) }));
+    const index = new ConversationSummaryIndex({ db: () => db, buildSummaries });
+
+    await expect(index.refresh()).rejects.toThrow("connection refused");
+    expect(db.$executeRawUnsafe).toHaveBeenCalledTimes(2);
   });
 
   it("shares one in-flight refresh between concurrent callers", async () => {
